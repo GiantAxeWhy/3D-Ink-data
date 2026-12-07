@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ink3d"
+version = "0.1.0"
+description = "Vesuvius Challenge 3D Ink Detection Prize — zero-leakage 3D dataset builder, multi-task volumetric model, and z-ROI inference pipeline"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "tifffile>=2024.1",
+    "zarr>=2.16",
+    "fsspec>=2024.2",
+    "s3fs>=2024.2",
+    "aiohttp>=3.9",
+    "requests>=2.31",
+    "certifi>=2024.1",
+    "tqdm>=4.66",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+train = [
+    "torch>=2.2",
+    "huggingface-hub>=0.24",
+    "wandb>=0.17",
+    "matplotlib>=3.8",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+ink3d-audit = "ink3d.compliance:main"
+ink3d-build-dataset = "ink3d.dataset_builder:main"
+ink3d-train = "ink3d.train:main"
+ink3d-infer = "ink3d.infer:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,360 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at_utc": "2026-12-07T08:43:35Z",
+  "prize": "Vesuvius Challenge 3D Ink Detection Prize (deadline 2027-01-10 23:59 PT)",
+  "rule_summary": "Highest-z third of each 8-9 um scroll volume listed under the 2027 Grand Prize (13 volumes), plus any other scan at any resolution covering the same physical region. No supervised training, fine-tuning, self-supervised pretraining, distillation, pseudo-labeling, or manual labeling is permitted on these regions.",
+  "max_crop_physical_mm": 2.5,
+  "reserved_scroll_ids": [
+    "PHerc0125",
+    "PHerc0191",
+    "PHerc0211",
+    "PHerc0257",
+    "PHerc0268",
+    "PHerc0358",
+    "PHerc0800",
+    "PHerc0813",
+    "PHerc0826",
+    "PHerc1203",
+    "PHerc1218",
+    "PHerc1447",
+    "PHerc1545"
+  ],
+  "volumes": [
+    {
+      "scroll_id": "PHerc0125",
+      "volume_id": "20250821151825",
+      "is_primary_gp_eval_volume": true,
+      "policy": "reserve_top_third",
+      "pixel_size_um": 9.362,
+      "energy_keV": 113.0,
+      "ome_zarr_path": "PHerc0125/volumes/20250821151825-9.362um-1.2m-113keV-masked.zarr/",
+      "ome_zarr_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0125/volumes/20250821151825-9.362um-1.2m-113keV-masked.zarr/",
+      "surface_prediction_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0125/representations/predictions/surfaces/20250821151825-surface-20260413222639-surface-m7-L0-th0.2.zarr/",
+      "shape_zyx": [
+        20840,
+        8387,
+        8387
+      ],
+      "chunks_zyx": [
+        128,
+        128,
+        128
+      ],
+      "dtype": "|u1",
+      "z_reserved_min": 13893,
+      "z_reserved_max_exclusive": 20840
+    },
+    {
+      "scroll_id": "PHerc0191",
+      "volume_id": "20250821151635",
+      "is_primary_gp_eval_volume": true,
+      "policy": "reserve_top_third",
+      "pixel_size_um": 9.362,
+      "energy_keV": 113.0,
+      "ome_zarr_path": "PHerc0191/volumes/20250821151635-9.362um-1.2m-113keV-masked.zarr/",
+      "ome_zarr_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0191/volumes/20250821151635-9.362um-1.2m-113keV-masked.zarr/",
+      "surface_prediction_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0191/representations/predictions/surfaces/20250821151635-surface-20260413222639-surface-m7-L0-th0.2.zarr/",
+      "shape_zyx": [
+        18977,
+        8387,
+        8387
+      ],
+      "chunks_zyx": [
+        128,
+        128,
+        128
+      ],
+      "dtype": "|u1",
+      "z_reserved_min": 12651,
+      "z_reserved_max_exclusive": 18977
+    },
+    {
+      "scroll_id": "PHerc0211",
+      "volume_id": "20250821151803",
+      "is_primary_gp_eval_volume": true,
+      "policy": "reserve_top_third",
+      "pixel_size_um": 9.362,
+      "energy_keV": 113.0,
+      "ome_zarr_path": "PHerc0211/volumes/20250821151803-9.362um-1.2m-113keV-masked.zarr/",
+      "ome_zarr_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0211/volumes/20250821151803-9.362um-1.2m-113keV-masked.zarr/",
+      "surface_prediction_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0211/representations/predictions/surfaces/20250821151803-surface-20260413222639-surface-m7-L0-th0.2.zarr/",
+      "shape_zyx": [
+        19416,
+        7948,
+        7948
+      ],
+      "chunks_zyx": [
+        128,
+        128,
+        128
+      ],
+      "dtype": "|u1",
+      "z_reserved_min": 12944,
+      "z_reserved_max_exclusive": 19416
+    },
+    {
+      "scroll_id": "PHerc0257",
+      "volume_id": "20250821151750",
+      "is_primary_gp_eval_volume": true,
+      "policy": "reserve_top_third",
+      "pixel_size_um": 9.362,
+      "energy_keV": 113.0,
+      "ome_zarr_path": "PHerc0257/volumes/20250821151750-9.362um-1.2m-113keV-masked.zarr/",
+      "ome_zarr_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0257/volumes/20250821151750-9.362um-1.2m-113keV-masked.zarr/",
+      "surface_prediction_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0257/representations/predictions/surfaces/20250821151750-surface-20260413222639-surface-m7-L0-th0.2.zarr/",
+      "shape_zyx": [
+        18872,
+        8388,
+        8388
+      ],
+      "chunks_zyx": [
+        128,
+        128,
+        128
+      ],
+      "dtype": "|u1",
+      "z_reserved_min": 12581,
+      "z_reserved_max_exclusive": 18872
+    },
+    {
+      "scroll_id": "PHerc0268",
+      "volume_id": "20251110183117",
+      "is_primary_gp_eval_volume": true,
+      "policy": "reserve_top_third",
+      "pixel_size_um": 8.64,
+      "energy_keV": 116.0,
+      "ome_zarr_path": "PHerc0268/volumes/20251110183117-8.640um-1.2m-116keV-masked.zarr/",
+      "ome_zarr_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0268/volumes/20251110183117-8.640um-1.2m-116keV-masked.zarr/",
+      "surface_prediction_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0268/representations/predictions/surfaces/20251110183117-surface-20260413222639-surface-m7-L0-th0.2.zarr/",
+      "shape_zyx": [
+        14833,
+        12145,
+        12145
+      ],
+      "chunks_zyx": [
+        128,
+        128,
+        128
+      ],
+      "dtype": "|u1",
+      "z_reserved_min": 9888,
+      "z_reserved_max_exclusive": 14833
+    },
+    {
+      "scroll_id": "PHerc0358",
+      "volume_id": "20250821151737",
+      "is_primary_gp_eval_volume": true,
+      "policy": "reserve_top_third",
+      "pixel_size_um": 9.362,
+      "energy_keV": 113.0,
+      "ome_zarr_path": "PHerc0358/volumes/20250821151737-9.362um-1.2m-113keV-masked.zarr/",
+      "ome_zarr_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0358/volumes/20250821151737-9.362um-1.2m-113keV-masked.zarr/",
+      "surface_prediction_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0358/representations/predictions/surfaces/20250821151737-surface-20260413222639-surface-m7-L0-th0.2.zarr/",
+      "shape_zyx": [
+        14744,
+        7783,
+        7783
+      ],
+      "chunks_zyx": [
+        128,
+        128,
+        128
+      ],
+      "dtype": "|u1",
+      "z_reserved_min": 9829,
+      "z_reserved_max_exclusive": 14744
+    },
+    {
+      "scroll_id": "PHerc0800",
+      "volume_id": "20250521135224",
+      "is_primary_gp_eval_volume": true,
+      "policy": "reserve_top_third",
+      "pixel_size_um": 8.64,
+      "energy_keV": 116.0,
+      "ome_zarr_path": "PHerc0800/volumes/20250521135224-8.640um-1.2m-116keV-masked.zarr/",
+      "ome_zarr_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0800/volumes/20250521135224-8.640um-1.2m-116keV-masked.zarr/",
+      "surface_prediction_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0800/representations/predictions/surfaces/20250521135224-surface-20260413222639-surface-m7-L0-th0.2.zarr/",
+      "shape_zyx": [
+        24298,
+        9867,
+        9867
+      ],
+      "chunks_zyx": [
+        128,
+        128,
+        128
+      ],
+      "dtype": "|u1",
+      "z_reserved_min": 16198,
+      "z_reserved_max_exclusive": 24298
+    },
+    {
+      "scroll_id": "PHerc0813",
+      "volume_id": "20250821151723",
+      "is_primary_gp_eval_volume": true,
+      "policy": "reserve_top_third",
+      "pixel_size_um": 9.362,
+      "energy_keV": 113.0,
+      "ome_zarr_path": "PHerc0813/volumes/20250821151723-9.362um-1.2m-113keV-masked.zarr/",
+      "ome_zarr_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0813/volumes/20250821151723-9.362um-1.2m-113keV-masked.zarr/",
+      "surface_prediction_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0813/representations/predictions/surfaces/20250821151723-surface-20260413222639-surface-m7-L0-th0.2.zarr/",
+      "shape_zyx": [
+        16993,
+        7947,
+        7947
+      ],
+      "chunks_zyx": [
+        128,
+        128,
+        128
+      ],
+      "dtype": "|u1",
+      "z_reserved_min": 11328,
+      "z_reserved_max_exclusive": 16993
+    },
+    {
+      "scroll_id": "PHerc0826",
+      "volume_id": "20250821151701",
+      "is_primary_gp_eval_volume": true,
+      "policy": "reserve_top_third",
+      "pixel_size_um": 9.362,
+      "energy_keV": 113.0,
+      "ome_zarr_path": "PHerc0826/volumes/20250821151701-9.362um-1.2m-113keV-masked.zarr/",
+      "ome_zarr_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0826/volumes/20250821151701-9.362um-1.2m-113keV-masked.zarr/",
+      "surface_prediction_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0826/representations/predictions/surfaces/20250821151701-surface-20260413222639-surface-m7-L0-th0.2.zarr/",
+      "shape_zyx": [
+        16920,
+        8169,
+        8169
+      ],
+      "chunks_zyx": [
+        128,
+        128,
+        128
+      ],
+      "dtype": "|u1",
+      "z_reserved_min": 11280,
+      "z_reserved_max_exclusive": 16920
+    },
+    {
+      "scroll_id": "PHerc1203",
+      "volume_id": "20250820131727",
+      "is_primary_gp_eval_volume": true,
+      "policy": "reserve_top_third",
+      "pixel_size_um": 9.362,
+      "energy_keV": 113.0,
+      "ome_zarr_path": "PHerc1203/volumes/20250820131727-9.362um-1.2m-113keV-masked.zarr/",
+      "ome_zarr_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1203/volumes/20250820131727-9.362um-1.2m-113keV-masked.zarr/",
+      "surface_prediction_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1203/representations/predictions/surfaces/20250820131727-surface-20260413222639-surface-m7-L0-th0.2.zarr/",
+      "shape_zyx": [
+        18977,
+        6844,
+        6844
+      ],
+      "chunks_zyx": [
+        128,
+        128,
+        128
+      ],
+      "dtype": "|u1",
+      "z_reserved_min": 12651,
+      "z_reserved_max_exclusive": 18977
+    },
+    {
+      "scroll_id": "PHerc1203",
+      "volume_id": "20260319130212",
+      "is_primary_gp_eval_volume": false,
+      "policy": "reserve_entire_sibling_scan",
+      "pixel_size_um": 2.403,
+      "energy_keV": 77.0,
+      "ome_zarr_path": "PHerc1203/volumes/20260319130212-2.403um-0.2m-77keV-masked.zarr/",
+      "ome_zarr_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1203/volumes/20260319130212-2.403um-0.2m-77keV-masked.zarr/",
+      "surface_prediction_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1203/representations/predictions/surfaces/20260319130212-surface-20260413222639-surface-m7-L2-th0.2.zarr/",
+      "shape_zyx": [
+        15137,
+        26493,
+        26493
+      ],
+      "chunks_zyx": [
+        128,
+        128,
+        128
+      ],
+      "dtype": "|u1",
+      "z_reserved_min": 0,
+      "z_reserved_max_exclusive": 15137
+    },
+    {
+      "scroll_id": "PHerc1218",
+      "volume_id": "20250521120456",
+      "is_primary_gp_eval_volume": true,
+      "policy": "reserve_top_third",
+      "pixel_size_um": 8.64,
+      "energy_keV": 116.0,
+      "ome_zarr_path": "PHerc1218/volumes/20250521120456-8.640um-1.2m-116keV-masked.zarr/",
+      "ome_zarr_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1218/volumes/20250521120456-8.640um-1.2m-116keV-masked.zarr/",
+      "surface_prediction_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1218/representations/predictions/surfaces/20250521120456-surface-20260413222639-surface-m7-L0-th0.2.zarr/",
+      "shape_zyx": [
+        23247,
+        7593,
+        7593
+      ],
+      "chunks_zyx": [
+        128,
+        128,
+        128
+      ],
+      "dtype": "|u1",
+      "z_reserved_min": 15498,
+      "z_reserved_max_exclusive": 23247
+    },
+    {
+      "scroll_id": "PHerc1447",
+      "volume_id": "20250521151220",
+      "is_primary_gp_eval_volume": true,
+      "policy": "reserve_top_third",
+      "pixel_size_um": 8.64,
+      "energy_keV": 116.0,
+      "ome_zarr_path": "PHerc1447/volumes/20250521151220-8.640um-1.2m-116keV-masked.zarr/",
+      "ome_zarr_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1447/volumes/20250521151220-8.640um-1.2m-116keV-masked.zarr/",
+      "surface_prediction_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1447/representations/predictions/surfaces/20250521151220-surface-20260413222639-surface-m7-L0-th0.2.zarr/",
+      "shape_zyx": [
+        24297,
+        8343,
+        8343
+      ],
+      "chunks_zyx": [
+        128,
+        128,
+        128
+      ],
+      "dtype": "|u1",
+      "z_reserved_min": 16198,
+      "z_reserved_max_exclusive": 24297
+    },
+    {
+      "scroll_id": "PHerc1545",
+      "volume_id": "20250821151648",
+      "is_primary_gp_eval_volume": true,
+      "policy": "reserve_top_third",
+      "pixel_size_um": 9.362,
+      "energy_keV": 113.0,
+      "ome_zarr_path": "PHerc1545/volumes/20250821151648-9.362um-1.2m-113keV-masked.zarr/",
+      "ome_zarr_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1545/volumes/20250821151648-9.362um-1.2m-113keV-masked.zarr/",
+      "surface_prediction_url": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1545/representations/predictions/surfaces/20250821151648-surface-20260413222639-surface-m7-L0-th0.2.zarr/",
+      "shape_zyx": [
+        20961,
+        7506,
+        7506
+      ],
+      "chunks_zyx": [
+        128,
+        128,
+        128
+      ],
+      "dtype": "|u1",
+      "z_reserved_min": 13974,
+      "z_reserved_max_exclusive": 20961
+    }
+  ]
+}

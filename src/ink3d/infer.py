@@ -1,0 +1,304 @@
+"""Whole-volume and z-ROI 3D ink inference CLI (`ink3d-infer`).
+
+Strictly satisfies all 3D Ink Detection Prize inference rules:
+- Input crop is verified <= 2.5 mm on every axis before inference starts.
+- Normalization and model forward pass use ONLY voxels inside the current crop.
+- No segmentation, mesh, or global volume statistics are used.
+- Overlapping adjacent crops are combined exclusively via 3D Gaussian-weighted tiling
+  (explicitly permitted: "simple blending of overlapping predictions from adjacent crops").
+- Supports running on an entire scroll volume OR any requested z-range (`--z-range Z0 Z1`).
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import torch
+from tqdm import tqdm
+
+from ink3d.compliance import validate_crop_physical_size
+from ink3d.models.resunet3d import InkSurfaceResUNet3D, ModelConfig
+from ink3d.zarr_io import (
+    create_output_ome_zarr,
+    normalize_crop_percentile,
+    open_ome_zarr_array,
+    read_subvolume_padded,
+)
+
+
+def make_gaussian_weight_3d(crop_size: int, sigma_scale: float = 0.25) -> np.ndarray:
+    """Create a smooth 3D separable Gaussian blending window strictly > 0."""
+    coords = np.linspace(-1.0, 1.0, crop_size, dtype=np.float32)
+    g1d = np.exp(-0.5 * (coords / sigma_scale) ** 2)
+    g1d = np.maximum(g1d, 1e-3)
+    w = g1d[:, None, None] * g1d[None, :, None] * g1d[None, None, :]
+    return w.astype(np.float32)
+
+
+def tile_starts(length: int, crop_size: int, stride: int) -> list[int]:
+    if length <= crop_size:
+        return [0]
+    starts = list(range(0, length - crop_size + 1, stride))
+    if starts[-1] != length - crop_size:
+        starts.append(length - crop_size)
+    return starts
+
+
+def load_model_from_checkpoint(
+    checkpoint_path: Path,
+    device: torch.device,
+    use_ema: bool = True,
+) -> tuple[InkSurfaceResUNet3D, dict[str, Any]]:
+    ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    cfg = ModelConfig.from_dict(ckpt["model_config"])
+    model = InkSurfaceResUNet3D(cfg)
+    state = ckpt["ema_model"] if (use_ema and "ema_model" in ckpt) else ckpt["model"]
+    model.load_state_dict(state)
+    model.to(device).eval()
+    return model, ckpt
+
+
+@torch.no_grad()
+def predict_single_crop(
+    model: InkSurfaceResUNet3D,
+    ct_crop: np.ndarray,
+    device: torch.device,
+    *,
+    amp_enabled: bool = True,
+    tta_flips: bool = False,
+    surface_gate_alpha: float = 0.0,
+) -> np.ndarray:
+    """Predict 3D ink probability for one <= 2.5 mm CT crop using ONLY voxels in that crop."""
+    norm_crop = normalize_crop_percentile(ct_crop)
+    x = torch.from_numpy(norm_crop).unsqueeze(0).unsqueeze(0).to(device)
+    amp_dtype = torch.bfloat16 if (amp_enabled and device.type == "cuda" and torch.cuda.is_bf16_supported()) else torch.float16
+
+    flip_sets: list[tuple[int, ...]] = [()]
+    if tta_flips:
+        flip_sets.extend([(2,), (3,), (4,)])
+
+    acc = None
+    for dims in flip_sets:
+        xi = torch.flip(x, dims=dims) if dims else x
+        with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=(amp_enabled and device.type == "cuda")):
+            out = model(xi)
+            prob = torch.sigmoid(out["ink_logits"])
+            if surface_gate_alpha > 0.0 and "surface_logits" in out:
+                # Crop-local auxiliary recto surface gating (allowed: predicted from same crop)
+                surf_prob = torch.sigmoid(out["surface_logits"])
+                prob = prob * ((1.0 - surface_gate_alpha) + surface_gate_alpha * surf_prob)
+        if dims:
+            prob = torch.flip(prob, dims=dims)
+        prob_f32 = prob.float()
+        acc = prob_f32 if acc is None else (acc + prob_f32)
+
+    mean_prob = (acc / float(len(flip_sets))).squeeze(0).squeeze(0).cpu().numpy()
+    return np.clip(mean_prob, 0.0, 1.0).astype(np.float32)
+
+
+def run_volume_inference(
+    input_zarr: str | Path,
+    checkpoint_path: Path,
+    output_zarr: str | Path,
+    *,
+    pixel_size_um: float = 9.362,
+    crop_size: int | None = None,
+    overlap: float = 0.25,
+    z_range: tuple[int, int] | None = None,
+    y_range: tuple[int, int] | None = None,
+    x_range: tuple[int, int] | None = None,
+    level: int = 0,
+    tta_flips: bool = False,
+    surface_gate_alpha: float = 0.0,
+    min_nonzero_fraction: float = 0.005,
+    xy_block_size: int = 1024,
+    use_ema: bool = True,
+    device_str: str | None = None,
+) -> dict[str, Any]:
+    """Run tiled 3D ink inference over a whole OME-Zarr volume or a specified z-ROI."""
+    if not (0.0 <= overlap < 0.75):
+        raise ValueError(f"overlap must be in [0.0, 0.75), got {overlap}")
+
+    device = torch.device(device_str or ("cuda" if torch.cuda.is_available() else "cpu"))
+    model, ckpt = load_model_from_checkpoint(checkpoint_path, device=device, use_ema=use_ema)
+
+    eff_crop = int(crop_size or ckpt.get("crop_size", 128))
+    phys = validate_crop_physical_size((eff_crop, eff_crop, eff_crop), pixel_size_um)
+    stride = max(1, int(round(eff_crop * (1.0 - overlap))))
+
+    vol = open_ome_zarr_array(input_zarr, level=level)
+    Z, Y, X = (int(vol.shape[0]), int(vol.shape[1]), int(vol.shape[2]))
+
+    z0, z1 = (max(0, z_range[0]), min(Z, z_range[1])) if z_range else (0, Z)
+    y0, y1 = (max(0, y_range[0]), min(Y, y_range[1])) if y_range else (0, Y)
+    x0, x1 = (max(0, x_range[0]), min(X, x_range[1])) if x_range else (0, X)
+    if not (z0 < z1 and y0 < y1 and x0 < x1):
+        raise ValueError(f"Empty ROI: z=[{z0},{z1}), y=[{y0},{y1}), x=[{x0},{x1}) for volume shape {(Z, Y, X)}")
+
+    roi_shape = (z1 - z0, y1 - y0, x1 - x0)
+    out_arr = create_output_ome_zarr(
+        output_zarr,
+        shape_zyx=roi_shape,
+        chunks_zyx=(min(128, roi_shape[0]), min(128, roi_shape[1]), min(128, roi_shape[2])),
+        dtype="uint8",
+        pixel_size_um=pixel_size_um,
+        extra_attrs={
+            "source_volume": str(input_zarr),
+            "roi_zyx_start": [z0, y0, x0],
+            "roi_zyx_end": [z1, y1, x1],
+            "crop_size_voxels": eff_crop,
+            "crop_physical_mm": phys["max_mm"],
+            "overlap": overlap,
+            "checkpoint": str(checkpoint_path),
+        },
+    )
+
+    gauss_w = make_gaussian_weight_3d(eff_crop)
+    z_starts = tile_starts(roi_shape[0], eff_crop, stride)
+    y_starts_all = tile_starts(roi_shape[1], eff_crop, stride)
+    x_starts_all = tile_starts(roi_shape[2], eff_crop, stride)
+
+    # Stream in bounded (Y, X) macro-blocks with a rolling Z-buffer of height `eff_crop`
+    # so RAM stays <= ~2 GB even on 24000 x 12145 x 12145 whole scrolls while preserving
+    # exact Gaussian-weighted blending across all overlapping adjacent tiles.
+    y_blocks = [(yb, min(roi_shape[1], yb + xy_block_size)) for yb in range(0, roi_shape[1], xy_block_size)]
+    x_blocks = [(xb, min(roi_shape[2], xb + xy_block_size)) for xb in range(0, roi_shape[2], xy_block_size)]
+
+    skipped_tiles = 0
+    processed_tiles = 0
+
+    total_block_tiles = 0
+    for yb0, yb1 in y_blocks:
+        ys_blk = [ys for ys in y_starts_all if ys < yb1 and ys + eff_crop > yb0]
+        for xb0, xb1 in x_blocks:
+            xs_blk = [xs for xs in x_starts_all if xs < xb1 and xs + eff_crop > xb0]
+            total_block_tiles += len(z_starts) * len(ys_blk) * len(xs_blk)
+
+    pbar = tqdm(total=total_block_tiles, desc=f"3D Infer z=[{z0},{z1})")
+    for yb0, yb1 in y_blocks:
+        ys_blk = [ys for ys in y_starts_all if ys < yb1 and ys + eff_crop > yb0]
+        bh = yb1 - yb0
+        for xb0, xb1 in x_blocks:
+            xs_blk = [xs for xs in x_starts_all if xs < xb1 and xs + eff_crop > xb0]
+            bw = xb1 - xb0
+
+            buf_z0 = 0
+            buf_z1 = min(roi_shape[0], eff_crop)
+            prob_buf = np.zeros((buf_z1 - buf_z0, bh, bw), dtype=np.float32)
+            w_buf = np.zeros((buf_z1 - buf_z0, bh, bw), dtype=np.float32)
+
+            def _flush_up_to(new_z0: int) -> None:
+                nonlocal buf_z0, buf_z1, prob_buf, w_buf
+                flush_n = min(new_z0 - buf_z0, buf_z1 - buf_z0)
+                if flush_n > 0:
+                    denom = np.where(w_buf[:flush_n] > 0, w_buf[:flush_n], 1.0)
+                    slab_u8 = np.clip((prob_buf[:flush_n] / denom) * 255.0, 0.0, 255.0).round().astype(np.uint8)
+                    out_arr[buf_z0 : buf_z0 + flush_n, yb0:yb1, xb0:xb1] = slab_u8
+                    prob_buf = prob_buf[flush_n:]
+                    w_buf = w_buf[flush_n:]
+                    buf_z0 += flush_n
+
+            def _ensure_z_capacity(need_z1: int) -> None:
+                nonlocal buf_z1, prob_buf, w_buf
+                if need_z1 > buf_z1:
+                    grow = need_z1 - buf_z1
+                    prob_buf = np.concatenate([prob_buf, np.zeros((grow, bh, bw), dtype=np.float32)], axis=0)
+                    w_buf = np.concatenate([w_buf, np.zeros((grow, bh, bw), dtype=np.float32)], axis=0)
+                    buf_z1 = need_z1
+
+            for zs in z_starts:
+                _flush_up_to(zs)
+                need_z1 = min(roi_shape[0], zs + eff_crop)
+                _ensure_z_capacity(need_z1)
+                dz_valid = need_z1 - zs
+                bz = zs - buf_z0
+
+                for ys in ys_blk:
+                    iy0 = max(ys, yb0)
+                    iy1 = min(ys + eff_crop, yb1)
+                    for xs in xs_blk:
+                        ix0 = max(xs, xb0)
+                        ix1 = min(xs + eff_crop, xb1)
+                        ct_crop = read_subvolume_padded(
+                            vol,
+                            z0 + zs,
+                            z0 + zs + eff_crop,
+                            y0 + ys,
+                            y0 + ys + eff_crop,
+                            x0 + xs,
+                            x0 + xs + eff_crop,
+                        )
+                        if np.count_nonzero(ct_crop) < ct_crop.size * min_nonzero_fraction:
+                            skipped_tiles += 1
+                            pbar.update(1)
+                            continue
+
+                        pred = predict_single_crop(
+                            model,
+                            ct_crop,
+                            device=device,
+                            tta_flips=tta_flips,
+                            surface_gate_alpha=surface_gate_alpha,
+                        )
+                        w_sub = gauss_w[:dz_valid, iy0 - ys : iy1 - ys, ix0 - xs : ix1 - xs]
+                        p_sub = pred[:dz_valid, iy0 - ys : iy1 - ys, ix0 - xs : ix1 - xs]
+                        prob_buf[bz : bz + dz_valid, iy0 - yb0 : iy1 - yb0, ix0 - xb0 : ix1 - xb0] += p_sub * w_sub
+                        w_buf[bz : bz + dz_valid, iy0 - yb0 : iy1 - yb0, ix0 - xb0 : ix1 - xb0] += w_sub
+                        processed_tiles += 1
+                        pbar.update(1)
+
+            _flush_up_to(roi_shape[0])
+
+    pbar.close()
+
+    return {
+        "output_zarr": str(output_zarr),
+        "roi_shape_zyx": list(roi_shape),
+        "roi_zyx_start": [z0, y0, x0],
+        "roi_zyx_end": [z1, y1, x1],
+        "crop_size": eff_crop,
+        "crop_physical_mm": phys["max_mm"],
+        "processed_tiles": processed_tiles,
+        "skipped_tiles": skipped_tiles,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Whole-volume or z-ROI 3D Ink Detection inference CLI")
+    ap.add_argument("--input-zarr", required=True, help="Input OME-Zarr path or S3/HTTPS URL")
+    ap.add_argument("--checkpoint", type=Path, required=True, help="Trained model checkpoint (.pt)")
+    ap.add_argument("--output-zarr", type=Path, required=True, help="Output OME-Zarr path for uint8 ink volume")
+    ap.add_argument("--pixel-size-um", type=float, default=9.362, help="Voxel size in micrometers (enforces <= 2.5 mm)")
+    ap.add_argument("--crop-size", type=int, default=None, help="Override crop size in voxels (default from checkpoint)")
+    ap.add_argument("--overlap", type=float, default=0.25, help="Adjacent crop overlap fraction for Gaussian blending")
+    ap.add_argument("--z-range", type=int, nargs=2, metavar=("Z0", "Z1"), default=None, help="Optional z-ROI [Z0, Z1)")
+    ap.add_argument("--y-range", type=int, nargs=2, metavar=("Y0", "Y1"), default=None, help="Optional y-ROI [Y0, Y1)")
+    ap.add_argument("--x-range", type=int, nargs=2, metavar=("X0", "X1"), default=None, help="Optional x-ROI [X0, X1)")
+    ap.add_argument("--level", type=int, default=0, help="OME-Zarr pyramid level (default 0)")
+    ap.add_argument("--tta", action="store_true", help="Enable crop-local 3D flip test-time augmentation")
+    ap.add_argument("--surface-gate-alpha", type=float, default=0.0, help="Optional crop-local surface gating weight in [0,1]")
+    args = ap.parse_args(argv)
+
+    summary = run_volume_inference(
+        input_zarr=args.input_zarr,
+        checkpoint_path=args.checkpoint,
+        output_zarr=args.output_zarr,
+        pixel_size_um=args.pixel_size_um,
+        crop_size=args.crop_size,
+        overlap=args.overlap,
+        z_range=tuple(args.z_range) if args.z_range else None,
+        y_range=tuple(args.y_range) if args.y_range else None,
+        x_range=tuple(args.x_range) if args.x_range else None,
+        level=args.level,
+        tta_flips=args.tta,
+        surface_gate_alpha=args.surface_gate_alpha,
+    )
+    print(f"Inference complete: {summary}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

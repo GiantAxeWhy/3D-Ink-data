@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+dist/
+build/
+
+# Large binary data & checkpoints (store in Drive/GCS/HF, track manifests in git)
+data/raw/
+data/shards/
+data/cache/
+checkpoints/
+outputs/
+*.pth
+*.pt
+*.ckpt
+*.npz
+*.npy
+*.tif
+*.tiff
+*.zarr/
+
+# OS & notebooks
+.DS_Store
+.ipynb_checkpoints/
+wandb/

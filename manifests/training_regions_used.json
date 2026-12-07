@@ -1,0 +1,5 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Exact coordinate ledger of every 3D volume region used during dataset generation and model training. Populated automatically by ink3d-build-dataset and audited against manifests/reserved_regions.json via ink3d-audit.",
+  "regions": []
+}
