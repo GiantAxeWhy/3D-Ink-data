@@ -74,7 +74,13 @@ def predict_single_crop(
     """Predict 3D ink probability for one <= 2.5 mm CT crop using ONLY voxels in that crop."""
     norm_crop = normalize_crop_percentile(ct_crop)
     x = torch.from_numpy(norm_crop).unsqueeze(0).unsqueeze(0).to(device)
-    amp_dtype = torch.bfloat16 if (amp_enabled and device.type == "cuda" and torch.cuda.is_bf16_supported()) else torch.float16
+    native_bf16 = (
+        amp_enabled
+        and device.type == "cuda"
+        and torch.cuda.get_device_capability(device)[0] >= 8
+        and torch.cuda.is_bf16_supported()
+    )
+    amp_dtype = torch.bfloat16 if native_bf16 else torch.float16
 
     flip_sets: list[tuple[int, ...]] = [()]
     if tta_flips:

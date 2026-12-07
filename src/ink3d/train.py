@@ -188,7 +188,9 @@ def train_model(
 
     device = torch.device(device_str or ("cuda" if torch.cuda.is_available() else "cpu"))
     amp_enabled = use_amp and device.type == "cuda"
-    amp_dtype = torch.bfloat16 if (amp_enabled and torch.cuda.is_bf16_supported()) else torch.float16
+    # Use BF16 only on native Ampere+ GPUs (sm_80+); Turing (e.g. RTX 2060S) is faster with native TensorCore FP16
+    native_bf16 = amp_enabled and torch.cuda.get_device_capability(device)[0] >= 8 and torch.cuda.is_bf16_supported()
+    amp_dtype = torch.bfloat16 if native_bf16 else torch.float16
 
     train_shards, val_shards = split_shards_by_scroll(shards_dir, set(val_scrolls or []))
     print(f"Device={device} | AMP={amp_enabled} ({amp_dtype}) | train_shards={len(train_shards)} | val_shards={len(val_shards)}")
