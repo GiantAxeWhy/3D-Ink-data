@@ -244,9 +244,10 @@ def build_manifests(
                     ome_url = u
                     ome_path = d["origins"][0]["path"]
                 elif t == "surface-prediction-zarr":
-                    # Only include vetted pre-GP surface predictions (April 2026 or earlier)
+                    # Only include vetted pre-GP surface predictions (April 2026 or earlier); prefer surface-m7 first
                     if any(tag in u for tag in ("20260413", "20260203", "20250701")):
                         surf_urls.append(u)
+                        surf_urls.sort(key=lambda x: (0 if "surface-m7" in x else 1, x))
                 elif t == "ink-detection-3d-zarr":
                     # Verified April 2026 PHercParis4 3D ink (arXiv:2606.29085, 8 non-GP scrolls)
                     if "20260428" in u:

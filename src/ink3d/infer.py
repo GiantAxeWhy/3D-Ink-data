@@ -20,6 +20,8 @@ import torch
 from tqdm import tqdm
 
 from ink3d.compliance import validate_crop_physical_size
+from ink3d.dinovol.loader import normalize_crop_for_dinovol
+from ink3d.models.dinovol_unet3d import DinovolInkConfig, DinovolInkUNet3D
 from ink3d.models.resunet3d import InkSurfaceResUNet3D, ModelConfig
 from ink3d.zarr_io import (
     create_output_ome_zarr,
@@ -51,10 +53,17 @@ def load_model_from_checkpoint(
     checkpoint_path: Path,
     device: torch.device,
     use_ema: bool = True,
-) -> tuple[InkSurfaceResUNet3D, dict[str, Any]]:
+) -> tuple[torch.nn.Module, dict[str, Any]]:
     ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
-    cfg = ModelConfig.from_dict(ckpt["model_config"])
-    model = InkSurfaceResUNet3D(cfg)
+    arch = str(ckpt.get("arch", "resunet3d")).strip().lower()
+    if arch == "dinovol":
+        cfg = DinovolInkConfig.from_dict(ckpt["model_config"])
+        cfg.grad_checkpoint = False
+        model: torch.nn.Module = DinovolInkUNet3D(cfg)
+    else:
+        cfg_res = ModelConfig.from_dict(ckpt["model_config"])
+        cfg_res.grad_checkpoint = False
+        model = InkSurfaceResUNet3D(cfg_res)
     state = ckpt["ema_model"] if (use_ema and "ema_model" in ckpt) else ckpt["model"]
     model.load_state_dict(state)
     model.to(device).eval()
@@ -63,16 +72,20 @@ def load_model_from_checkpoint(
 
 @torch.no_grad()
 def predict_single_crop(
-    model: InkSurfaceResUNet3D,
+    model: torch.nn.Module,
     ct_crop: np.ndarray,
     device: torch.device,
     *,
+    normalization_scheme: str = "percentile",
     amp_enabled: bool = True,
     tta_flips: bool = False,
     surface_gate_alpha: float = 0.0,
 ) -> np.ndarray:
     """Predict 3D ink probability for one <= 2.5 mm CT crop using ONLY voxels in that crop."""
-    norm_crop = normalize_crop_percentile(ct_crop)
+    if normalization_scheme == "percentile":
+        norm_crop = normalize_crop_percentile(ct_crop)
+    else:
+        norm_crop = normalize_crop_for_dinovol(ct_crop, scheme=normalization_scheme)
     x = torch.from_numpy(norm_crop).unsqueeze(0).unsqueeze(0).to(device)
     native_bf16 = (
         amp_enabled
@@ -130,6 +143,7 @@ def run_volume_inference(
 
     device = torch.device(device_str or ("cuda" if torch.cuda.is_available() else "cpu"))
     model, ckpt = load_model_from_checkpoint(checkpoint_path, device=device, use_ema=use_ema)
+    norm_scheme = str(ckpt.get("normalization_scheme", "percentile"))
 
     eff_crop = int(crop_size or ckpt.get("crop_size", 128))
     phys = validate_crop_physical_size((eff_crop, eff_crop, eff_crop), pixel_size_um)
@@ -246,6 +260,7 @@ def run_volume_inference(
                             model,
                             ct_crop,
                             device=device,
+                            normalization_scheme=norm_scheme,
                             tta_flips=tta_flips,
                             surface_gate_alpha=surface_gate_alpha,
                         )

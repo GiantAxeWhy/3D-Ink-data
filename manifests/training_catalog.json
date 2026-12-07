@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "generated_at_utc": "2026-12-07T08:43:35Z",
+  "generated_at_utc": "2026-12-07T23:37:53Z",
   "zero_leakage_policy": "Strictly excludes all 13 2027 Grand Prize scrolls from training. Only uses pre-GP vetted 2D/3D ink supervision (new_canon_autoresearch_recipe, mrg20736-1um, timesformer_scroll5, ink9um-hybrid3d2d, April-2026 PHercParis4 ink3d, and Hugging Face scrollprize/datasets ink_9um human-curated labels) plus rule-exempted DINOVOL checkpoints.",
   "huggingface_curated_labels": {
     "ink_9um": "https://huggingface.co/buckets/scrollprize/datasets/tree/ink_9um",
@@ -61,8 +61,8 @@
           ],
           "dtype": "|u1",
           "surface_prediction_urls": [
-            "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0139/representations/predictions/surfaces/20250728140407-surface-20250701154204-surface-recto-090.zarr/",
-            "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0139/representations/predictions/surfaces/20250728140407-surface-20260413222639-surface-m7-L0-th0.2.zarr/"
+            "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0139/representations/predictions/surfaces/20250728140407-surface-20260413222639-surface-m7-L0-th0.2.zarr/",
+            "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0139/representations/predictions/surfaces/20250728140407-surface-20250701154204-surface-recto-090.zarr/"
           ],
           "ink3d_prediction_urls": [],
           "max_valid_crop_voxels": 267

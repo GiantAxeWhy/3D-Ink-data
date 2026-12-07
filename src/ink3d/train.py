@@ -1,4 +1,15 @@
-"""Reproducible BF16 training loop for multi-task 3D volumetric ink detection."""
+"""Reproducible FP16/BF16 training loop supporting both Hybrid DINOVOL-3D and ResUNet3D.
+
+Round 2 upgrades:
+- Supports officially whitelisted DINOVOL 8-9.6 um pretrained 3D backbone (`--arch dinovol`)
+  with two-phase fine-tuning (`--freeze-backbone` -> `--unfreeze-last-blocks N`).
+- Exact crop-local normalization matching the backbone (`robust` for DINOVOL, `percentile`
+  for ResUNet3D) with NaN-safe intensity augmentations.
+- Masked surface supervision (`surface_mask`) preventing single-sheet cubes from falsely
+  penalizing unlabeled wraps, plus explicit exterior air negative supervision (`air_neg_mask`).
+- True cross-scroll evaluation every epoch: ROC-AUC, PR-AUC, optimal-threshold F1,
+  3D recto surface Dice, and off-sheet bleed probability; saves `best.pt` by `val_roc_auc`.
+"""
 
 from __future__ import annotations
 
@@ -15,7 +26,9 @@ import torch
 from torch.utils.data import DataLoader, Dataset
 
 from ink3d.compliance import audit_ledger_file, validate_crop_physical_size
+from ink3d.dinovol.loader import normalize_crop_for_dinovol
 from ink3d.losses import Ink3DMultiTaskLoss
+from ink3d.models.dinovol_unet3d import DinovolInkConfig, DinovolInkUNet3D
 from ink3d.models.resunet3d import InkSurfaceResUNet3D, ModelConfig
 from ink3d.zarr_io import normalize_crop_percentile
 
@@ -28,19 +41,65 @@ def seed_everything(seed: int) -> None:
         torch.cuda.manual_seed_all(seed)
 
 
+def fast_roc_auc(y_true: np.ndarray, y_score: np.ndarray) -> float:
+    if y_true.size == 0:
+        return 0.5
+    order = np.argsort(y_score)[::-1]
+    y = y_true[order]
+    pos = float(y.sum())
+    neg = float(y.size - pos)
+    if pos == 0.0 or neg == 0.0:
+        return 0.5
+    tps = np.cumsum(y)
+    fps = np.cumsum(1.0 - y)
+    return float(np.trapezoid(tps / pos, fps / neg))
+
+
+def fast_pr_auc(y_true: np.ndarray, y_score: np.ndarray) -> float:
+    if y_true.size == 0:
+        return 0.0
+    order = np.argsort(y_score)[::-1]
+    y = y_true[order]
+    pos = float(y.sum())
+    if pos == 0.0:
+        return 0.0
+    tps = np.cumsum(y)
+    prec = tps / np.arange(1, y.size + 1, dtype=np.float64)
+    rec = tps / pos
+    return float(np.trapezoid(prec, rec))
+
+
+def best_threshold_f1(y_true: np.ndarray, y_score: np.ndarray) -> tuple[float, float]:
+    if y_true.size == 0 or y_true.sum() == 0:
+        return 0.5, 0.0
+    best_thr, best_f1 = 0.5, 0.0
+    gt = y_true >= 0.5
+    gt_sum = float(gt.sum())
+    for thr in np.linspace(0.05, 0.90, 18):
+        pred = y_score >= thr
+        inter = float((pred & gt).sum())
+        f1 = (2.0 * inter) / max(float(pred.sum()) + gt_sum, 1.0)
+        if f1 > best_f1:
+            best_f1 = f1
+            best_thr = float(thr)
+    return best_thr, best_f1
+
+
 class ShardCubeDataset(Dataset):
-    """Loads pre-built `.npz` 3D training cubes with online 3D augmentation."""
+    """Loads pre-built `.npz` 3D training cubes with masked surface & air supervision."""
 
     def __init__(
         self,
         shard_paths: list[Path],
         *,
         crop_size: int | None = None,
+        normalization_scheme: str = "robust",
         augment: bool = True,
         seed: int = 42,
     ) -> None:
         self.shard_paths = shard_paths
         self.crop_size = crop_size
+        self.normalization_scheme = normalization_scheme
         self.augment = augment
         self.rng = np.random.default_rng(seed)
 
@@ -60,19 +119,32 @@ class ShardCubeDataset(Dataset):
 
     def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
         with np.load(self.shard_paths[idx]) as data:
-            ct = data["ct"]
+            ct_raw = data["ct"]
             ink_t = data["ink_target"].astype(np.float32) / 255.0
             ink_m = data["ink_mask"].astype(np.float32) / 255.0
             surf_t = data["surface_target"].astype(np.float32) / 255.0
             off_m = data["offsheet_neg_mask"].astype(np.float32)
 
-        arrays = [ct, ink_t, ink_m, surf_t, off_m]
+        arrays = [ct_raw, ink_t, ink_m, surf_t, off_m]
         if self.crop_size is not None:
             arrays = self._random_subcrop(arrays, self.crop_size)
-        ct, ink_t, ink_m, surf_t, off_m = arrays
+        ct_raw, ink_t, ink_m, surf_t, off_m = arrays
 
-        # Strictly crop-local normalization matching inference
-        ct_norm = normalize_crop_percentile(ct)
+        # Masked surface supervision: whole-volume surface predictions cover >8% of voxels;
+        # single-sheet tifxyz-only shards cover ~2-4% and must ONLY supervise within ink_mask > 0
+        # so other unlabeled papyrus wraps are never falsely penalized as 0.
+        if float((surf_t >= 0.5).mean()) > 0.08:
+            surf_m = np.ones_like(surf_t, dtype=np.float32)
+        else:
+            surf_m = (ink_m > 0.05).astype(np.float32)
+
+        # Explicit negative mask for exterior masked air / near-zero voids
+        air_m = ((ct_raw <= 3) & (ink_m < 0.05) & (surf_t < 0.2)).astype(np.float32)
+
+        if self.normalization_scheme == "percentile":
+            ct_norm = normalize_crop_percentile(ct_raw)
+        else:
+            ct_norm = normalize_crop_for_dinovol(ct_raw, scheme=self.normalization_scheme)
 
         if self.augment:
             # Random 3D axis flips
@@ -82,7 +154,9 @@ class ShardCubeDataset(Dataset):
                     ink_t = np.flip(ink_t, axis=axis)
                     ink_m = np.flip(ink_m, axis=axis)
                     surf_t = np.flip(surf_t, axis=axis)
+                    surf_m = np.flip(surf_m, axis=axis)
                     off_m = np.flip(off_m, axis=axis)
+                    air_m = np.flip(air_m, axis=axis)
 
             # Random 90-degree rotation in a randomly chosen plane
             k = int(self.rng.integers(0, 4))
@@ -92,44 +166,41 @@ class ShardCubeDataset(Dataset):
                 ink_t = np.rot90(ink_t, k=k, axes=plane)
                 ink_m = np.rot90(ink_m, k=k, axes=plane)
                 surf_t = np.rot90(surf_t, k=k, axes=plane)
+                surf_m = np.rot90(surf_m, k=k, axes=plane)
                 off_m = np.rot90(off_m, k=k, axes=plane)
+                air_m = np.rot90(air_m, k=k, axes=plane)
 
-            # Intensity / beamline contrast jitter (helps cross-scroll 8.64um <-> 9.36um generalization)
-            if self.rng.random() < 0.7:
-                gamma = float(self.rng.uniform(0.82, 1.22))
-                gain = float(self.rng.uniform(0.90, 1.10))
-                bias = float(self.rng.uniform(-0.05, 0.05))
-                ct_norm = np.clip((ct_norm ** gamma) * gain + bias, 0.0, 1.0)
+            # NaN-safe intensity contrast/shift/noise jitter (works for both [0,1] and signed robust z-scores)
+            if self.rng.random() < 0.65:
+                gain = float(self.rng.uniform(0.88, 1.12))
+                bias = float(self.rng.uniform(-0.08, 0.08))
+                if self.normalization_scheme == "percentile":
+                    gamma = float(self.rng.uniform(0.85, 1.18))
+                    ct_norm = np.clip((np.clip(ct_norm, 0.0, 1.0) ** gamma) * gain + bias, 0.0, 1.0)
+                else:
+                    ct_norm = np.clip(ct_norm * gain + bias, -10.0, 10.0).astype(np.float32)
             if self.rng.random() < 0.4:
-                sigma = float(self.rng.uniform(0.005, 0.03))
-                ct_norm = np.clip(ct_norm + self.rng.normal(0.0, sigma, size=ct_norm.shape).astype(np.float32), 0.0, 1.0)
+                sigma = float(self.rng.uniform(0.01, 0.05))
+                ct_norm = (ct_norm + self.rng.normal(0.0, sigma, size=ct_norm.shape)).astype(np.float32)
 
         return {
             "ct": torch.from_numpy(np.ascontiguousarray(ct_norm)).unsqueeze(0),
             "ink_target": torch.from_numpy(np.ascontiguousarray(ink_t)).unsqueeze(0),
             "ink_mask": torch.from_numpy(np.ascontiguousarray(ink_m)).unsqueeze(0),
             "surface_target": torch.from_numpy(np.ascontiguousarray(surf_t)).unsqueeze(0),
+            "surface_mask": torch.from_numpy(np.ascontiguousarray(surf_m)).unsqueeze(0),
             "offsheet_neg_mask": torch.from_numpy(np.ascontiguousarray(off_m)).unsqueeze(0),
+            "air_neg_mask": torch.from_numpy(np.ascontiguousarray(air_m)).unsqueeze(0),
         }
 
 
 @torch.no_grad()
 def update_ema(ema_model: torch.nn.Module, model: torch.nn.Module, decay: float) -> None:
     for p_ema, p in zip(ema_model.parameters(), model.parameters()):
-        p_ema.data.mul_(decay).add_(p.data, alpha=1.0 - decay)
+        if p.requires_grad:
+            p_ema.data.mul_(decay).add_(p.data, alpha=1.0 - decay)
     for b_ema, b in zip(ema_model.buffers(), model.buffers()):
         b_ema.copy_(b)
-
-
-def compute_masked_dice(logits: torch.Tensor, target: torch.Tensor, mask: torch.Tensor, thresh: float = 0.5) -> float:
-    on_sheet = mask >= 0.9
-    if on_sheet.sum() == 0:
-        return 0.0
-    pred = (torch.sigmoid(logits) >= thresh) & on_sheet
-    gt = (target >= thresh) & on_sheet
-    inter = (pred & gt).sum().item()
-    denom = pred.sum().item() + gt.sum().item()
-    return (2.0 * inter + 1e-6) / (denom + 1e-6)
 
 
 def split_shards_by_scroll(
@@ -147,7 +218,6 @@ def split_shards_by_scroll(
         if train and val:
             return train, val
 
-    # Deterministic fallback split when only one scroll is present
     n_val = max(1, int(round(len(all_shards) * val_fraction_fallback)))
     if len(all_shards) == 1:
         return all_shards, all_shards
@@ -160,6 +230,11 @@ def train_model(
     *,
     ledger_path: Path | None = None,
     val_scrolls: list[str] | None = None,
+    arch: str = "resunet3d",
+    dinovol_ckpt: Path | None = None,
+    freeze_backbone: bool = True,
+    unfreeze_last_blocks: int = 0,
+    backbone_lr_mult: float = 0.1,
     crop_size: int = 128,
     max_pixel_size_um: float = 9.366,
     base_channels: int = 32,
@@ -176,7 +251,7 @@ def train_model(
     use_amp: bool = True,
     device_str: str | None = None,
 ) -> Path:
-    """Run full training loop with compliance gate, EMA, cosine LR, and checkpointing."""
+    """Run full training loop with compliance gate, EMA, cosine LR, and cross-scroll AUC selection."""
     seed_everything(seed)
     validate_crop_physical_size((crop_size, crop_size, crop_size), max_pixel_size_um)
 
@@ -184,19 +259,73 @@ def train_model(
         count, violations = audit_ledger_file(ledger_path)
         if violations:
             raise RuntimeError(f"Refusing to train — compliance audit FAILED: {violations[:3]}")
-        print(f"Compliance pre-flight PASSED ({count} audited training cubes, 0 violations).")
+        print(f"Compliance pre-flight PASSED ({count} audited training cubes, 0 violations).", flush=True)
 
     device = torch.device(device_str or ("cuda" if torch.cuda.is_available() else "cpu"))
     amp_enabled = use_amp and device.type == "cuda"
-    # Use BF16 only on native Ampere+ GPUs (sm_80+); Turing (e.g. RTX 2060S) is faster with native TensorCore FP16
-    native_bf16 = amp_enabled and torch.cuda.get_device_capability(device)[0] >= 8 and torch.cuda.is_bf16_supported()
+    native_bf16 = (
+        amp_enabled
+        and torch.cuda.get_device_capability(device)[0] >= 8
+        and torch.cuda.is_bf16_supported()
+    )
     amp_dtype = torch.bfloat16 if native_bf16 else torch.float16
 
-    train_shards, val_shards = split_shards_by_scroll(shards_dir, set(val_scrolls or []))
-    print(f"Device={device} | AMP={amp_enabled} ({amp_dtype}) | train_shards={len(train_shards)} | val_shards={len(val_shards)}")
+    if arch == "dinovol":
+        if resume_path is not None and resume_path.exists():
+            rck = torch.load(resume_path, map_location="cpu", weights_only=False)
+            dcfg = DinovolInkConfig.from_dict(rck["model_config"])
+            dcfg.grad_checkpoint = grad_checkpoint
+            model: torch.nn.Module = DinovolInkUNet3D(dcfg)
+            model.set_backbone_trainable(
+                freeze_all=freeze_backbone,
+                unfreeze_last_blocks=unfreeze_last_blocks,
+            )
+            norm_scheme = dcfg.normalization_scheme
+            model_cfg_dict = dcfg.to_dict()
+        else:
+            if dinovol_ckpt is None or not Path(dinovol_ckpt).exists():
+                raise FileNotFoundError(f"--dinovol-ckpt required for --arch dinovol; got {dinovol_ckpt}")
+            model = DinovolInkUNet3D.from_pretrained_dinovol(
+                dinovol_ckpt,
+                crop_size=(crop_size, crop_size, crop_size),
+                grad_checkpoint=grad_checkpoint,
+                freeze_backbone=freeze_backbone,
+                unfreeze_last_blocks=unfreeze_last_blocks,
+            )
+            norm_scheme = model.config.normalization_scheme
+            model_cfg_dict = model.config.to_dict()
+    else:
+        model_cfg = ModelConfig(
+            base_channels=base_channels,
+            predict_surface=True,
+            grad_checkpoint=grad_checkpoint,
+        )
+        model = InkSurfaceResUNet3D(model_cfg)
+        norm_scheme = "percentile"
+        model_cfg_dict = model_cfg.to_dict()
 
-    train_ds = ShardCubeDataset(train_shards, crop_size=crop_size, augment=True, seed=seed)
-    val_ds = ShardCubeDataset(val_shards, crop_size=crop_size, augment=False, seed=seed + 1)
+    model = model.to(device)
+    ema_model = copy.deepcopy(model).eval()
+    for p in ema_model.parameters():
+        p.requires_grad_(False)
+
+    total_params = sum(p.numel() for p in model.parameters()) / 1e6
+    train_params = sum(p.numel() for p in model.parameters() if p.requires_grad) / 1e6
+    print(
+        f"Arch={arch} | norm={norm_scheme} | total={total_params:.2f}M | trainable={train_params:.2f}M | "
+        f"grad_ckpt={grad_checkpoint} | AMP={amp_enabled} ({amp_dtype})",
+        flush=True,
+    )
+
+    train_shards, val_shards = split_shards_by_scroll(shards_dir, set(val_scrolls or []))
+    print(f"Device={device} | train_shards={len(train_shards)} | val_shards={len(val_shards)}", flush=True)
+
+    train_ds = ShardCubeDataset(
+        train_shards, crop_size=crop_size, normalization_scheme=norm_scheme, augment=True, seed=seed
+    )
+    val_ds = ShardCubeDataset(
+        val_shards, crop_size=crop_size, normalization_scheme=norm_scheme, augment=False, seed=seed + 1
+    )
 
     train_loader = DataLoader(
         train_ds, batch_size=batch_size, shuffle=True, num_workers=num_workers, pin_memory=(device.type == "cuda")
@@ -205,23 +334,21 @@ def train_model(
         val_ds, batch_size=1, shuffle=False, num_workers=num_workers, pin_memory=(device.type == "cuda")
     )
 
-    model_cfg = ModelConfig(
-        base_channels=base_channels,
-        predict_surface=True,
-        grad_checkpoint=grad_checkpoint,
-    )
-    model = InkSurfaceResUNet3D(model_cfg).to(device)
-    ema_model = copy.deepcopy(model).eval()
-    for p in ema_model.parameters():
-        p.requires_grad_(False)
-
-    n_params = sum(p.numel() for p in model.parameters()) / 1e6
-    print(f"Model InkSurfaceResUNet3D(base={base_channels}, grad_ckpt={grad_checkpoint}): {n_params:.2f}M params")
-
     criterion = Ink3DMultiTaskLoss()
-    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
+
+    # Differential LR for unfrozen DINOVOL backbone vs decoder
+    if arch == "dinovol":
+        bb_params = [p for n, p in model.named_parameters() if p.requires_grad and n.startswith("backbone.")]
+        dec_params = [p for n, p in model.named_parameters() if p.requires_grad and not n.startswith("backbone.")]
+        param_groups = [{"params": dec_params, "lr": lr}]
+        if bb_params:
+            param_groups.append({"params": bb_params, "lr": lr * backbone_lr_mult})
+    else:
+        param_groups = [{"params": [p for p in model.parameters() if p.requires_grad], "lr": lr}]
+
+    optimizer = torch.optim.AdamW(param_groups, lr=lr, weight_decay=weight_decay)
     total_steps = max(1, math.ceil(len(train_loader) / grad_accum) * epochs)
-    warmup_steps = min(max(1, total_steps // 10), 200)
+    warmup_steps = min(max(1, total_steps // 10), 150)
 
     def lr_lambda(step: int) -> float:
         if step < warmup_steps:
@@ -233,7 +360,7 @@ def train_model(
     scaler = torch.amp.GradScaler("cuda", enabled=(amp_enabled and amp_dtype == torch.float16))
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    best_val_dice = -1.0
+    best_val_auc = -1.0
     best_path = out_dir / "best.pt"
     history: list[dict[str, Any]] = []
     global_step = 0
@@ -244,17 +371,23 @@ def train_model(
         model.load_state_dict(ckpt["model"])
         if "ema_model" in ckpt:
             ema_model.load_state_dict(ckpt["ema_model"])
-        if "optimizer" in ckpt:
-            optimizer.load_state_dict(ckpt["optimizer"])
-        if "scheduler" in ckpt:
-            scheduler.load_state_dict(ckpt["scheduler"])
-        start_epoch = int(ckpt.get("epoch", 0)) + 1
-        global_step = int(ckpt.get("global_step", 0))
-        best_val_dice = float(ckpt.get("val_dice_ema", -1.0))
+        # Load optimizer/scheduler only when param-group counts match (allows Phase 2A -> 2B unfreeze!)
+        if "optimizer" in ckpt and len(ckpt["optimizer"].get("param_groups", [])) == len(optimizer.param_groups):
+            try:
+                optimizer.load_state_dict(ckpt["optimizer"])
+                if "scheduler" in ckpt:
+                    scheduler.load_state_dict(ckpt["scheduler"])
+                start_epoch = int(ckpt.get("epoch", 0)) + 1
+                global_step = int(ckpt.get("global_step", 0))
+            except Exception as exc:
+                print(f"Starting fresh optimizer from resumed weights ({exc})", flush=True)
+        else:
+            print("Loaded weights from previous phase; starting fresh optimizer/schedule for new trainable groups.", flush=True)
+        best_val_auc = float(ckpt.get("val_roc_auc", -1.0))
         hist_file = out_dir / "train_history.json"
-        if hist_file.exists():
+        if hist_file.exists() and start_epoch > 1:
             history = json.loads(hist_file.read_text(encoding="utf-8"))
-        print(f"Resumed from {resume_path} at epoch {start_epoch} (global_step={global_step}, best_val_dice={best_val_dice:.4f})")
+        print(f"Resumed from {resume_path} at epoch {start_epoch} (best_val_auc={best_val_auc:.4f})", flush=True)
 
     for epoch in range(start_epoch, epochs + 1):
         model.train()
@@ -267,11 +400,21 @@ def train_model(
             ink_t = batch["ink_target"].to(device, non_blocking=True)
             ink_m = batch["ink_mask"].to(device, non_blocking=True)
             surf_t = batch["surface_target"].to(device, non_blocking=True)
+            surf_m = batch["surface_mask"].to(device, non_blocking=True)
             off_m = batch["offsheet_neg_mask"].to(device, non_blocking=True)
+            air_m = batch["air_neg_mask"].to(device, non_blocking=True)
 
             with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=amp_enabled):
                 outputs = model(ct)
-                loss, _ = criterion(outputs, ink_t, ink_m, surface_target=surf_t, offsheet_neg_mask=off_m)
+                loss, _ = criterion(
+                    outputs,
+                    ink_t,
+                    ink_m,
+                    surface_target=surf_t,
+                    offsheet_neg_mask=off_m,
+                    surface_mask=surf_m,
+                    air_neg_mask=air_m,
+                )
                 scaled_loss = loss / grad_accum
 
             scaler.scale(scaled_loss).backward()
@@ -280,7 +423,7 @@ def train_model(
 
             if step_idx % grad_accum == 0 or step_idx == len(train_loader):
                 scaler.unscale_(optimizer)
-                torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=2.0)
+                torch.nn.utils.clip_grad_norm_([p for p in model.parameters() if p.requires_grad], max_norm=2.0)
                 scaler.step(optimizer)
                 scaler.update()
                 optimizer.zero_grad(set_to_none=True)
@@ -288,74 +431,136 @@ def train_model(
                 update_ema(ema_model, model, decay=min(ema_decay, 1.0 - 1.0 / (global_step + 10.0)))
                 global_step += 1
 
-        # Validation using EMA weights
+        # Cross-scroll validation using EMA weights
         ema_model.eval()
         val_loss_sum = 0.0
-        val_dice_sum = 0.0
+        all_gt: list[np.ndarray] = []
+        all_pr: list[np.ndarray] = []
+        surf_inter = 0.0
+        surf_denom = 0.0
+        off_sum = 0.0
+        off_cnt = 0.0
+
         with torch.no_grad():
             for batch in val_loader:
                 ct = batch["ct"].to(device, non_blocking=True)
                 ink_t = batch["ink_target"].to(device, non_blocking=True)
                 ink_m = batch["ink_mask"].to(device, non_blocking=True)
                 surf_t = batch["surface_target"].to(device, non_blocking=True)
+                surf_m = batch["surface_mask"].to(device, non_blocking=True)
                 off_m = batch["offsheet_neg_mask"].to(device, non_blocking=True)
+                air_m = batch["air_neg_mask"].to(device, non_blocking=True)
+
                 with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=amp_enabled):
                     outputs = ema_model(ct)
-                    vloss, _ = criterion(outputs, ink_t, ink_m, surface_target=surf_t, offsheet_neg_mask=off_m)
+                    vloss, _ = criterion(
+                        outputs,
+                        ink_t,
+                        ink_m,
+                        surface_target=surf_t,
+                        offsheet_neg_mask=off_m,
+                        surface_mask=surf_m,
+                        air_neg_mask=air_m,
+                    )
                 val_loss_sum += float(vloss.item())
-                val_dice_sum += compute_masked_dice(outputs["ink_logits"], ink_t, ink_m)
+
+                ink_p = torch.sigmoid(outputs["ink_logits"]).float().squeeze().cpu().numpy()
+                ink_gt = ink_t.squeeze().cpu().numpy()
+                on = ink_m.squeeze().cpu().numpy() >= 0.9
+                if on.any():
+                    all_gt.append((ink_gt[on] >= 0.5).astype(np.float32)[::4])
+                    all_pr.append(ink_p[on][::4])
+
+                off = off_m.squeeze().cpu().numpy() > 0.5
+                if off.any():
+                    off_sum += float(ink_p[off].sum())
+                    off_cnt += float(off.sum())
+
+                if "surface_logits" in outputs:
+                    sp = torch.sigmoid(outputs["surface_logits"]).float().squeeze().cpu().numpy() >= 0.5
+                    sg = surf_t.squeeze().cpu().numpy() >= 0.5
+                    sm = surf_m.squeeze().cpu().numpy() > 0.5
+                    surf_inter += float((sp & sg & sm).sum())
+                    surf_denom += float((sp & sm).sum() + (sg & sm).sum())
+
+        y_true = np.concatenate(all_gt) if all_gt else np.zeros((0,), dtype=np.float32)
+        y_score = np.concatenate(all_pr) if all_pr else np.zeros((0,), dtype=np.float32)
+        val_auc = fast_roc_auc(y_true, y_score)
+        val_ap = fast_pr_auc(y_true, y_score)
+        val_thr, val_f1 = best_threshold_f1(y_true, y_score)
+        val_surf_dice = (2.0 * surf_inter) / max(surf_denom, 1.0)
+        val_off_bleed = off_sum / max(off_cnt, 1.0)
 
         avg_train = train_loss_sum / max(1, n_batches)
         avg_val = val_loss_sum / max(1, len(val_loader))
-        avg_dice = val_dice_sum / max(1, len(val_loader))
         cur_lr = scheduler.get_last_lr()[0]
 
         rec = {
             "epoch": epoch,
             "train_loss": round(avg_train, 5),
             "val_loss": round(avg_val, 5),
-            "val_dice_ema": round(avg_dice, 5),
+            "val_roc_auc": round(val_auc, 5),
+            "val_pr_auc": round(val_ap, 5),
+            "val_best_f1": round(val_f1, 5),
+            "val_best_thr": round(val_thr, 2),
+            "val_surf_dice": round(val_surf_dice, 5),
+            "val_off_bleed": round(val_off_bleed, 5),
             "lr": cur_lr,
         }
         history.append(rec)
-        print(f"Epoch {epoch:03d}/{epochs:03d} | train_loss={avg_train:.4f} | val_loss={avg_val:.4f} | val_dice={avg_dice:.4f} | lr={cur_lr:.2e}")
+        print(
+            f"Epoch {epoch:03d}/{epochs:03d} | train={avg_train:.4f} | val={avg_val:.4f} | "
+            f"AUC={val_auc:.4f} | AP={val_ap:.4f} | F1={val_f1:.4f}@{val_thr:.2f} | "
+            f"surfDice={val_surf_dice:.4f} | bleed={val_off_bleed:.3f} | lr={cur_lr:.2e}",
+            flush=True,
+        )
 
         ckpt_payload = {
+            "arch": arch,
+            "normalization_scheme": norm_scheme,
             "epoch": epoch,
             "global_step": global_step,
             "seed": seed,
             "crop_size": crop_size,
-            "model_config": model_cfg.to_dict(),
+            "model_config": model_cfg_dict,
             "model": model.state_dict(),
             "ema_model": ema_model.state_dict(),
             "optimizer": optimizer.state_dict(),
             "scheduler": scheduler.state_dict(),
-            "val_dice_ema": avg_dice,
+            "val_roc_auc": val_auc,
+            "val_pr_auc": val_ap,
+            "val_best_f1": val_f1,
+            "val_best_thr": val_thr,
+            "val_surf_dice": val_surf_dice,
         }
         torch.save(ckpt_payload, out_dir / "latest.pt")
         (out_dir / "train_history.json").write_text(json.dumps(history, indent=2) + "\n", encoding="utf-8")
-        if avg_dice >= best_val_dice:
-            best_val_dice = avg_dice
+        if val_auc >= best_val_auc:
+            best_val_auc = val_auc
             torch.save(ckpt_payload, best_path)
 
-    (out_dir / "train_history.json").write_text(json.dumps(history, indent=2) + "\n", encoding="utf-8")
-    print(f"Training complete. Best EMA val_dice={best_val_dice:.4f} saved to {best_path}")
+    print(f"Training complete. Best EMA val_roc_auc={best_val_auc:.4f} saved to {best_path}", flush=True)
     return best_path
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Train rule-compliant 3D volumetric ink detector")
     ap.add_argument("--shards-dir", type=Path, default=Path("data/shards"))
-    ap.add_argument("--out-dir", type=Path, default=Path("checkpoints/resunet3d_v1"))
+    ap.add_argument("--out-dir", type=Path, default=Path("checkpoints/dinovol_ink3d_v2"))
     ap.add_argument("--ledger", type=Path, default=Path("manifests/training_regions_used.json"))
     ap.add_argument("--val-scrolls", nargs="*", default=["PHerc0814"], help="Hold-out scroll(s) for cross-scroll validation")
+    ap.add_argument("--arch", choices=["dinovol", "resunet3d"], default="dinovol")
+    ap.add_argument("--dinovol-ckpt", type=Path, default=None, help="Path to whitelisted DINOVOL teacher `.pt`")
+    ap.add_argument("--freeze-backbone", action="store_true", help="Freeze DINOVOL backbone (Phase 2A)")
+    ap.add_argument("--unfreeze-last-blocks", type=int, default=0, help="Unfreeze last N DINOVOL blocks (Phase 2B)")
+    ap.add_argument("--backbone-lr-mult", type=float, default=0.1, help="LR multiplier for unfrozen DINOVOL blocks")
     ap.add_argument("--crop-size", type=int, default=128)
     ap.add_argument("--base-channels", type=int, default=32)
     ap.add_argument("--grad-checkpoint", action="store_true", help="Enable activation checkpointing for 8 GB GPUs")
-    ap.add_argument("--resume", type=Path, default=None, help="Optional checkpoint path (e.g. latest.pt) to resume")
+    ap.add_argument("--resume", type=Path, default=None, help="Optional checkpoint path to resume or fine-tune from")
     ap.add_argument("--epochs", type=int, default=30)
-    ap.add_argument("--batch-size", type=int, default=2)
-    ap.add_argument("--grad-accum", type=int, default=4)
+    ap.add_argument("--batch-size", type=int, default=1)
+    ap.add_argument("--grad-accum", type=int, default=8)
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--num-workers", type=int, default=2)
     ap.add_argument("--seed", type=int, default=42)
@@ -367,6 +572,11 @@ def main(argv: list[str] | None = None) -> int:
         out_dir=args.out_dir,
         ledger_path=args.ledger,
         val_scrolls=args.val_scrolls,
+        arch=args.arch,
+        dinovol_ckpt=args.dinovol_ckpt,
+        freeze_backbone=args.freeze_backbone,
+        unfreeze_last_blocks=args.unfreeze_last_blocks,
+        backbone_lr_mult=args.backbone_lr_mult,
         crop_size=args.crop_size,
         base_channels=args.base_channels,
         grad_checkpoint=args.grad_checkpoint,

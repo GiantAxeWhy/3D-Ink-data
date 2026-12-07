@@ -90,10 +90,12 @@ def load_tifxyz(dir_uri: str | Path, timeout: int = 60) -> TifXYZSurface:
 
 
 def load_ink_map_2d(uri: str | Path, timeout: int = 120) -> np.ndarray:
-    """Load a 2D ink label or ink-detection TIFF normalized to float32 in [0, 1]."""
+    """Load a 2D ink label or ink-detection TIFF memory-efficiently (keeps uint8 for huge scans)."""
     arr = tifffile.imread(io.BytesIO(_read_bytes(uri, timeout=timeout)))
     if arr.ndim == 3:
         arr = arr[..., 0]
+    if arr.dtype == np.uint8:
+        return arr  # Keep uint8 (4x lower RAM on 200k-px segments); normalized on crop slice!
     arr = arr.astype(np.float32)
     if arr.max() > 1.0:
         denom = 65535.0 if arr.max() > 255.0 else 255.0
@@ -290,7 +292,8 @@ def project_2d_ink_to_3d_crop(
     nz_f = nz[in_crop]
     ny_f = ny[in_crop]
     nx_f = nx[in_crop]
-    ink_f = ink_2d[vv[in_crop], uu[in_crop]]
+    ink_raw = ink_2d[vv[in_crop], uu[in_crop]]
+    ink_f = (ink_raw.astype(np.float32) / 255.0) if ink_raw.dtype == np.uint8 else ink_raw.astype(np.float32, copy=False)
 
     def _splat_offsets(offsets: np.ndarray, values: np.ndarray | None, target_arr: np.ndarray, count_arr: np.ndarray | None) -> None:
         for off in offsets:

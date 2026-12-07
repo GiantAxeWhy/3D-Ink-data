@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "generated_at_utc": "2026-12-07T08:43:35Z",
+  "generated_at_utc": "2026-12-07T23:37:53Z",
   "prize": "Vesuvius Challenge 3D Ink Detection Prize (deadline 2027-01-10 23:59 PT)",
   "rule_summary": "Highest-z third of each 8-9 um scroll volume listed under the 2027 Grand Prize (13 volumes), plus any other scan at any resolution covering the same physical region. No supervised training, fine-tuning, self-supervised pretraining, distillation, pseudo-labeling, or manual labeling is permitted on these regions.",
   "max_crop_physical_mm": 2.5,
