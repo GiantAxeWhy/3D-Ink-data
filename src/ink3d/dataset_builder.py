@@ -258,6 +258,19 @@ def build_dataset_from_catalog(
                 seen_cube_ids.add(cube_id)
                 saved_for_seg += 1
 
+            # Flush coordinate ledger incrementally after every segment so long runs are crash-safe
+            ledger_payload = {
+                "schema_version": "1.0.0",
+                "description": (
+                    "Exact coordinate ledger of every 3D volume region used during dataset generation "
+                    "and model training. Audited against manifests/reserved_regions.json via ink3d-audit."
+                ),
+                "total_cubes": len(existing_regions),
+                "regions": existing_regions,
+            }
+            ledger_path.parent.mkdir(parents=True, exist_ok=True)
+            ledger_path.write_text(json.dumps(ledger_payload, indent=2) + "\n", encoding="utf-8")
+
     ledger_payload = {
         "schema_version": "1.0.0",
         "description": (

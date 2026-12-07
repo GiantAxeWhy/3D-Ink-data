@@ -163,6 +163,8 @@ def train_model(
     crop_size: int = 128,
     max_pixel_size_um: float = 9.366,
     base_channels: int = 32,
+    grad_checkpoint: bool = False,
+    resume_path: Path | None = None,
     epochs: int = 30,
     batch_size: int = 2,
     grad_accum: int = 4,
@@ -201,14 +203,18 @@ def train_model(
         val_ds, batch_size=1, shuffle=False, num_workers=num_workers, pin_memory=(device.type == "cuda")
     )
 
-    model_cfg = ModelConfig(base_channels=base_channels, predict_surface=True)
+    model_cfg = ModelConfig(
+        base_channels=base_channels,
+        predict_surface=True,
+        grad_checkpoint=grad_checkpoint,
+    )
     model = InkSurfaceResUNet3D(model_cfg).to(device)
     ema_model = copy.deepcopy(model).eval()
     for p in ema_model.parameters():
         p.requires_grad_(False)
 
     n_params = sum(p.numel() for p in model.parameters()) / 1e6
-    print(f"Model InkSurfaceResUNet3D(base={base_channels}): {n_params:.2f}M params")
+    print(f"Model InkSurfaceResUNet3D(base={base_channels}, grad_ckpt={grad_checkpoint}): {n_params:.2f}M params")
 
     criterion = Ink3DMultiTaskLoss()
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
@@ -229,8 +235,26 @@ def train_model(
     best_path = out_dir / "best.pt"
     history: list[dict[str, Any]] = []
     global_step = 0
+    start_epoch = 1
 
-    for epoch in range(1, epochs + 1):
+    if resume_path is not None and resume_path.exists():
+        ckpt = torch.load(resume_path, map_location="cpu", weights_only=False)
+        model.load_state_dict(ckpt["model"])
+        if "ema_model" in ckpt:
+            ema_model.load_state_dict(ckpt["ema_model"])
+        if "optimizer" in ckpt:
+            optimizer.load_state_dict(ckpt["optimizer"])
+        if "scheduler" in ckpt:
+            scheduler.load_state_dict(ckpt["scheduler"])
+        start_epoch = int(ckpt.get("epoch", 0)) + 1
+        global_step = int(ckpt.get("global_step", 0))
+        best_val_dice = float(ckpt.get("val_dice_ema", -1.0))
+        hist_file = out_dir / "train_history.json"
+        if hist_file.exists():
+            history = json.loads(hist_file.read_text(encoding="utf-8"))
+        print(f"Resumed from {resume_path} at epoch {start_epoch} (global_step={global_step}, best_val_dice={best_val_dice:.4f})")
+
+    for epoch in range(start_epoch, epochs + 1):
         model.train()
         optimizer.zero_grad(set_to_none=True)
         train_loss_sum = 0.0
@@ -302,9 +326,12 @@ def train_model(
             "model_config": model_cfg.to_dict(),
             "model": model.state_dict(),
             "ema_model": ema_model.state_dict(),
+            "optimizer": optimizer.state_dict(),
+            "scheduler": scheduler.state_dict(),
             "val_dice_ema": avg_dice,
         }
         torch.save(ckpt_payload, out_dir / "latest.pt")
+        (out_dir / "train_history.json").write_text(json.dumps(history, indent=2) + "\n", encoding="utf-8")
         if avg_dice >= best_val_dice:
             best_val_dice = avg_dice
             torch.save(ckpt_payload, best_path)
@@ -322,6 +349,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--val-scrolls", nargs="*", default=["PHerc0814"], help="Hold-out scroll(s) for cross-scroll validation")
     ap.add_argument("--crop-size", type=int, default=128)
     ap.add_argument("--base-channels", type=int, default=32)
+    ap.add_argument("--grad-checkpoint", action="store_true", help="Enable activation checkpointing for 8 GB GPUs")
+    ap.add_argument("--resume", type=Path, default=None, help="Optional checkpoint path (e.g. latest.pt) to resume")
     ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument("--batch-size", type=int, default=2)
     ap.add_argument("--grad-accum", type=int, default=4)
@@ -338,6 +367,8 @@ def main(argv: list[str] | None = None) -> int:
         val_scrolls=args.val_scrolls,
         crop_size=args.crop_size,
         base_channels=args.base_channels,
+        grad_checkpoint=args.grad_checkpoint,
+        resume_path=args.resume,
         epochs=args.epochs,
         batch_size=args.batch_size,
         grad_accum=args.grad_accum,

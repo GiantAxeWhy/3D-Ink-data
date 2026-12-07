@@ -178,7 +178,7 @@ def test_end_to_end_train_and_zroi_inference(tmp_path: Path) -> None:
     count, violations = audit_ledger_file(ledger_path)
     assert count == 2 and violations == []
 
-    # Train lightweight model (base_channels=8) for 1 epoch on CPU
+    # Train lightweight model (base_channels=8, grad_checkpoint=True) for 1 epoch + resume 1 epoch on CPU
     ckpt_dir = tmp_path / "ckpt"
     best_pt = train_model(
         shards_dir=shards_dir,
@@ -187,7 +187,25 @@ def test_end_to_end_train_and_zroi_inference(tmp_path: Path) -> None:
         val_scrolls=["PHerc0814"],
         crop_size=32,
         base_channels=8,
+        grad_checkpoint=True,
         epochs=1,
+        batch_size=1,
+        grad_accum=1,
+        num_workers=0,
+        use_amp=False,
+        device_str="cpu",
+    )
+    assert best_pt.exists()
+    best_pt = train_model(
+        shards_dir=shards_dir,
+        out_dir=ckpt_dir,
+        ledger_path=ledger_path,
+        val_scrolls=["PHerc0814"],
+        crop_size=32,
+        base_channels=8,
+        grad_checkpoint=True,
+        resume_path=ckpt_dir / "latest.pt",
+        epochs=2,
         batch_size=1,
         grad_accum=1,
         num_workers=0,

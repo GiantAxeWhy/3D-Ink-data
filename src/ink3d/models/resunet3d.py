@@ -20,6 +20,7 @@ from typing import Any
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint as grad_ckpt
 
 
 @dataclass
@@ -31,6 +32,7 @@ class ModelConfig:
     dropout: float = 0.05
     predict_surface: bool = True
     dino_distill_dim: int = 0  # Set >0 (e.g. 768 or 864) when enabling DINOVOL distillation
+    grad_checkpoint: bool = False  # Enable for 8 GB GPUs (e.g. RTX 2060 Super)
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
@@ -48,6 +50,7 @@ class ModelConfig:
             dropout=float(d.get("dropout", 0.05)),
             predict_surface=bool(d.get("predict_surface", True)),
             dino_distill_dim=int(d.get("dino_distill_dim", 0)),
+            grad_checkpoint=bool(d.get("grad_checkpoint", False)),
         )
 
 
@@ -146,10 +149,11 @@ class InkSurfaceResUNet3D(nn.Module):
         )
 
     def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
+        use_ckpt = bool(self.config.grad_checkpoint and self.training and torch.is_grad_enabled())
         skips: list[torch.Tensor] = []
         h = self.stem(x)
         for i, stage in enumerate(self.encoder_stages):
-            h = stage(h)
+            h = grad_ckpt(stage, h, use_reentrant=False) if use_ckpt else stage(h)
             skips.append(h)
             if i < len(self.downsamplers):
                 h = self.downsamplers[i](h)
@@ -160,7 +164,8 @@ class InkSurfaceResUNet3D(nn.Module):
             h = up(h)
             if h.shape[2:] != skip.shape[2:]:
                 h = F.interpolate(h, size=skip.shape[2:], mode="trilinear", align_corners=False)
-            h = dec(torch.cat([h, skip], dim=1))
+            cat = torch.cat([h, skip], dim=1)
+            h = grad_ckpt(dec, cat, use_reentrant=False) if use_ckpt else dec(cat)
 
         out: dict[str, torch.Tensor] = {"ink_logits": self.ink_head(h)}
         if self.surface_head is not None:
