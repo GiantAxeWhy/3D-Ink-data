@@ -383,7 +383,7 @@ def train_model(
                 print(f"Starting fresh optimizer from resumed weights ({exc})", flush=True)
         else:
             print("Loaded weights from previous phase; starting fresh optimizer/schedule for new trainable groups.", flush=True)
-        best_val_auc = float(ckpt.get("val_roc_auc", -1.0))
+        best_val_auc = float(ckpt.get("val_roc_auc", -1.0)) if start_epoch > 1 else -1.0
         hist_file = out_dir / "train_history.json"
         if hist_file.exists() and start_epoch > 1:
             history = json.loads(hist_file.read_text(encoding="utf-8"))
