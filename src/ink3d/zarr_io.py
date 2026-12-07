@@ -52,11 +52,17 @@ def open_ome_zarr_array(uri: str | Path, level: int = 0) -> Any:
 
     if uri_str.startswith(("s3://", "http://", "https://")):
         if zarr_major >= 3 and hasattr(zarr.storage, "FsspecStore"):
-            storage_options = {"anon": True} if uri_str.startswith("s3://") else {}
+            if uri_str.startswith("s3://"):
+                storage_options = {"anon": True}
+            else:
+                # Honor HTTP_PROXY / HTTPS_PROXY env vars inside aiohttp
+                storage_options = {"client_kwargs": {"trust_env": True}}
             store = zarr.storage.FsspecStore.from_url(uri_str, storage_options=storage_options)
         else:
-            proto = "s3" if uri_str.startswith("s3://") else "https"
-            fs = fsspec.filesystem(proto, anon=True) if proto == "s3" else fsspec.filesystem(proto)
+            if uri_str.startswith("s3://"):
+                fs = fsspec.filesystem("s3", anon=True)
+            else:
+                fs = fsspec.filesystem("https", client_kwargs={"trust_env": True})
             store = fs.get_mapper(uri_str)
     else:
         store = uri_str
