@@ -1,29 +1,83 @@
-# 3D-Ink-data — Vesuvius Challenge 3D Ink Detection Prize
+# 3D-Ink-data — Vesuvius Challenge · 3D Ink Detection Prize
 
-Zero-leakage volumetric dataset builder, coordinate compliance ledger, multi-task 3D model, and whole-volume / z-ROI inference pipeline for the **Vesuvius Challenge · 3D Ink Detection Prize** (deadline: **2027-01-10 23:59 PT**).
+Zero-leakage volumetric dataset builder, audited coordinate ledgers, **Hybrid DINOVOL-640k v3 + Pretrained `PointDenseHead` 3D FPN-UNet**, and rule-compliant whole-volume / z-ROI 3D inference pipeline for the **Vesuvius Challenge · 3D Ink Detection Prize** (deadline: **2027-01-10 23:59 PT**).
 
-> **Zero-Leakage Guarantee:** Every training cube is streamed strictly from non-Grand-Prize scrolls and audited programmatically against `manifests/reserved_regions.json` (which records the live-verified voxel shapes and reserved top-third z-ranges of all 13 2027 Grand Prize 8–9 µm volumes plus sibling scans).
+> **Zero-Leakage Guarantee:** Every training cube is streamed strictly from **8 non-Grand-Prize scrolls** (`PHercParis4`, `PHerc1667`, `PHerc0139`, `PHerc0500P2`, `PHerc0172`, `PHerc0841`, plus held-out validation scrolls `PHerc0009B` and `PHerc0814`) and programmatically audited via `ink3d-audit` against `manifests/reserved_regions.json` (0 violations across all 1,232 zero-drift cubes and 596 baseline cubes).
 
 ---
 
-## 1. Prize Rule Compliance Checklist
+## 1. Prize Rule Compliance Matrix
 
-| Official Rule (`scrollprize.org/prizes`) | How This Repo Enforces It |
+| Official Rule (`scrollprize.org/prizes`) | Implementation & Enforcement |
 | :--- | :--- |
-| **Input crop ≤ 2.5 mm on every axis** | Hard check in `ink3d.compliance.validate_crop_physical_size()` (`128³` = 1.20 mm, `192³` = 1.80 mm, `256³` = 2.40 mm at 9.362 µm; `> 2.5 mm` raises `ComplianceError`). |
-| **No segmentation, mesh, or external context during inference** | `ink3d-infer` normalizes each crop strictly via crop-local percentiles (`normalize_crop_percentile`) and predicts directly from CT voxels. |
-| **Intermediate crop-local predictions permitted** | `InkSurfaceResUNet3D` predicts an auxiliary 3D recto surface head from the **same crop** to keep ink sharply localized to a single papyrus sheet without inter-sheet bleeding. |
-| **Adjacent overlap blending exception** | `ink3d-infer` blends overlapping adjacent crops exclusively via 3D Gaussian-weighted tiling (`--overlap 0.25`). |
-| **Single unchanged model across all scrolls** | One fixed checkpoint + inference config applied identically across all evaluation scrolls. |
-| **Zero overlap with 13 GP top-third reserved regions** | `manifests/training_catalog.json` excludes all 13 Grand Prize scrolls; `ink3d-audit` fails closed on any violation in `manifests/training_regions_used.json`. |
-| **DINOVOL exception** | Officially whitelisted 8–9.6 µm Hugging Face DINOVOL checkpoints (`scrollprize/dinovol_ps8_9.6um_101626`, `scrollprize/dinovol_8um_ps192_102126`) are cataloged for optional Stage-2 distillation. |
-| **Whole-volume & z-ROI inference script + coordinate ledger** | Provided via `ink3d-infer --z-range Z0 Z1` (macro-block Z-slab streaming keeps CPU RAM ≤ ~2 GB on full 24k×12k×12k scrolls) and `manifests/training_regions_used.json`. |
+| **Input crop ≤ 2.5 mm on every axis** | Hard fail-closed validator `ink3d.compliance.validate_crop_physical_size()` (`128³` = 1.20 mm, `192³` = 1.80 mm, `256³` = 2.40 mm at 9.362 µm; `> 2.5 mm` raises `ComplianceError`). |
+| **No segmentation, mesh, or external context at inference** | `ink3d-infer` normalizes each crop strictly with crop-local voxel statistics (`normalize_crop_for_dinovol`) and predicts directly from raw 3D CT voxels. |
+| **Crop-local intermediate predictions permitted** | `DinovolInkUNet3D` predicts an auxiliary 3D recto surface head (`surface_logits`) from the **exact same crop** to localize ink onto a single papyrus sheet and suppress inter-sheet bleeding. |
+| **Adjacent crop blending exception** | `ink3d-infer` blends overlapping adjacent tiles exclusively via 3D separable Gaussian weighting (`--overlap 0.25`). |
+| **Single unchanged model across all scrolls** | One fixed EMA checkpoint + inference configuration applied identically to every scroll volume. |
+| **Zero overlap with 13 GP reserved top-thirds** | All 13 Grand Prize volumes + sibling scans (`PHerc1203` 2.403 µm) are excluded from `manifests/zerodrift_v3_catalog.json` and fail-closed in `ink3d-audit`. |
+| **Official DINOVOL exception** | Uses explicitly whitelisted Hugging Face DINOVOL checkpoints (`scrollprize/dinovol_8um_ps192_102126/teacher_step_640000.pt`, `scrollprize/dinovol_ps8_9.6um_101626/teacher_305k.pt`). |
+| **Whole-volume & z-ROI inference + coordinate ledger** | Macro-block Z-slab streaming (`ink3d-infer --z-range Z0 Z1`, ≤ ~2 GB host RAM on full 24k×12k×12k scrolls) + audited `manifests/training_regions_v3_zerodrift.json`. |
 
 ---
 
-## 2. Verified Reserved Evaluation Regions (13 Grand Prize Scrolls)
+## 2. Method Summary & Engineering Highlights
 
-Live-verified from `s3://vesuvius-challenge-open-data` (`manifests/reserved_regions.json`). **All 13 scrolls are excluded from training by default.**
+### A. Zero-Drift 8-Scroll 8–9.6 µm Volumetric Dataset (`1,232` Audited Cubes)
+Cross-scan `tifxyz` registration between 2.4 µm and separate 8.6–9.4 µm scans introduced 4–12+ voxel drift in our Round 1/2 baseline. Round 3 eliminates registration drift completely (`0.000`-voxel error) by combining three strictly same-volume, non-GP supervision sources (`manifests/zerodrift_v3_catalog.json`):
+
+1. **Same-Volume 2.4 µm OME-Zarr Pyramid Level 2 (`8.86–9.61 µm` isotropic, `tifxyz / 4.0`)**: Exact resolution & `volume_scale=2` domain match to DINOVOL pretraining across `PHercParis4`, `PHerc1667` (Scroll 1), `PHerc0139`, `PHerc0500P2`, `PHerc0841`, plus held-out `PHerc0009B` & `PHerc0814`.
+2. **Direct April-2026 Multi-Sheet 3D Ink Zarr (`PHercParis4`)**: 233 voxel-aligned dense multi-sheet 3D cubes from `20260411134726-ink3d-20260428123845-v3-78k-fullsup.zarr` (Level 2) paired with `surface-m7-L2`.
+3. **Same-Volume Native `7.91 / 8.64 / 9.362 µm` Scans (Level 0)**: `PHerc0172` (`timesformer_scroll5`, 150 cubes), `PHerc0841`, plus held-out native `PHerc0009B` (8.64 µm) & `PHerc0814` (9.362 µm) to bridge synchrotron scan physics across ESRF & DLS.
+
+### B. Hybrid `DINOVOL-640k v3` + Pretrained `PointDenseHead` + 3D FPN-UNet (`70.59M` Params)
+- Pure-PyTorch loader (`src/ink3d/dinovol/`) with zero C++ (`vc_reader`) dependencies; compatible with both 3-skip (`dinovol_8um_ps192_102126`, 640k steps, `embed_dim=480`) and 4-skip (`dinovol_ps8_9.6um_101626`, 305k steps, `embed_dim=288`) whitelisted checkpoints.
+- **Preserves Pretrained `PointDenseHead` (`src/ink3d/dinovol/dense_head.py`)**: Strictly loads all 28 pretrained tensors (`fpn`, `trunk`, `obj_proj` 64-d sheet/fiber subspace, and `ink_proj` 32-d cross-scroll semantic ink subspace), evaluates densely at `/2` with Z-chunk gradient checkpointing (`5.22 GB` peak VRAM during Phase 3B fine-tuning on an 8 GB RTX 2060 SUPER), and fuses into a 3D Residual FPN-UNet + raw-CT local detail stem with a direct pretrained-subspace residual shortcut.
+
+### C. Label-Smoothing De-Calibration & Anti-Bleeding Multi-Task Loss (`src/ink3d/losses.py`)
+- Source 2D teacher maps trained with BCE label smoothing exhibit non-ink floors of `0.13–0.25`. `calibrate_ink_targets()` rescales `<= 0.28 -> 0.0` and `>= 0.62 -> 1.0` while down-weighting transition edges (`0.15`), preventing background probability collapse while remaining exact for binary `0/1` masks.
+- Combines calibrated Focal-BCE + masked Soft-Dice on supervised recto voxels, explicit `±[3.0, 5.5]`-voxel off-sheet anti-bleeding BCE, exterior air negative BCE, and masked auxiliary recto surface BCE+Dice.
+
+---
+
+## 3. Experimental Progression (Strictly Unseen Held-Out Scrolls)
+
+All evaluations below were run strictly on completely unseen held-out scrolls (`PHerc0814` and `PHerc0009B`, **240 zero-drift cubes** in Round 3; results archived in `docs/results/`):
+
+| Round & Architecture | Dataset | Unseen `PHerc0814` AUC | Unseen `PHerc0009B` AUC | Macro AUC | 3D Recto `surfDice` | Off-Sheet `bleed` ↓ |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| **Round 1**: `InkSurfaceResUNet3D` (scratch, 80 ep) | 596 cross-scan cubes | `0.5233` | — | `0.5233` | `0.0827` | `0.380` |
+| **Round 2A**: `DINOVOL-305k` frozen + UNet (30 ep) | 596 cross-scan cubes | `0.5454` | — | `0.5454` | `0.1706` | `0.271` |
+| **Round 3A**: `DINOVOL-640k v3` + `PointDenseHead` frozen (15 ep) | **1,232 zero-drift (8 scrolls)** | `0.5573` | `0.5799` | `0.5686` | `0.4920` | `0.158` |
+| **Round 3B**: Fine-tune `PointDenseHead` + 4 ViT blks (20 ep, EMA) | **1,232 zero-drift (8 scrolls)** | **`0.5728`** *(ep 19: `0.5778`)* | **`0.5916`** *(ep 5: `0.5941`)* | **`0.5822`** | **`0.5234`** | **`0.118`** |
+
+### Per-Volume Breakdown & Wide-Field (`~5 mm × 5 mm`) Pure-3D Flattened Surface Evaluation (Round 3B `best.pt`)
+
+| Unseen Held-Out Volume / Segment | Resolution | Cube 4×-TTA ROC-AUC | Flattened 3D→2D ROC-AUC | Flattened PR-AUC / F1 | Sheet Contrast (Recto / ±4.5 vox) |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| `PHerc0009B` (`20250820154339` L2, 75 cubes) | 9.604 µm | `0.6169` *(gated)* | — | — | **`1.84×`** |
+| `PHerc0814` (`20260309142202` L2, 75 cubes) | 9.596 µm | `0.5837` *(AP `0.237`)* | — | — | **`1.49×`** |
+| `PHerc0814` (`20250804134230` L0 native, 45 cubes) | 9.362 µm | `0.5663` *(gated)* | — | — | **`1.68×`** |
+| `PHerc0009B` / `20250919125302` *(wide 5 mm ROI, 72 tiles)* | 9.604 µm | `0.6871` | **`0.7350`** | `0.4711` / `0.5230` | **`1.57×`** |
+| `PHerc0814` / `20250929040153` *(wide 5 mm ROI, 72 tiles)* | 9.596 µm | `0.6770` | **`0.6282`** | `0.6189` / `0.6791` | **`1.65×`** |
+
+### Visual Verification on Completely Unseen Scrolls
+
+**1. 3D Cross-Sectional Multi-Sheet Localization & Ink Prediction (`PHerc0009B` & `PHerc0814`)**
+
+![Round 3B 3D Slices PHerc0009B](docs/assets/eval_round3b_PHerc0009B_3d.png)
+![Round 3B 3D Slices PHerc0814](docs/assets/eval_round3b_PHerc0814_3d.png)
+
+**2. Pure-3D Tiled Inference Sampled onto Flattened Curved Recto (`±1.5 vox`) vs Off-Sheet (`±4.5 vox`)**
+
+![Round 3B Wide Flattened PHerc0009B](docs/assets/eval_round3b_PHerc0009B_flattened.png)
+![Round 3B Wide Flattened PHerc0814](docs/assets/eval_round3b_PHerc0814_flattened.png)
+
+---
+
+## 4. Verified Reserved Evaluation Regions (13 Grand Prize Scrolls)
+
+Live-verified from `s3://vesuvius-challenge-open-data` (`manifests/reserved_regions.json`). **All 13 scrolls are strictly excluded from training.**
 
 | Scroll | Eval Volume ID | Pixel Size | Shape `(Z, Y, X)` | Reserved Top-Third (`z >=`) |
 | :--- | :--- | ---: | :--- | ---: |
@@ -36,109 +90,97 @@ Live-verified from `s3://vesuvius-challenge-open-data` (`manifests/reserved_regi
 | `PHerc0800` | `20250521135224` | 8.640 µm | `[24298, 9867, 9867]` | `16198` |
 | `PHerc0813` | `20250821151723` | 9.362 µm | `[16993, 7947, 7947]` | `11328` |
 | `PHerc0826` | `20250821151701` | 9.362 µm | `[16920, 8169, 8169]` | `11280` |
-| `PHerc1203` | `20250820131727` | 9.362 µm | `[18977, 6844, 6844]` | `12651` *(+ sibling 2.403 µm scan fully blocked)* |
+| `PHerc1203` | `20250820131727` | 9.362 µm | `[18977, 6844, 6844]` | `12651` *(+ sibling 2.403 µm fully blocked)* |
 | `PHerc1218` | `20250521120456` | 8.640 µm | `[23247, 7593, 7593]` | `15498` |
 | `PHerc1447` | `20250521151220` | 8.640 µm | `[24297, 8343, 8343]` | `16198` |
 | `PHerc1545` | `20250821151648` | 9.362 µm | `[20961, 7506, 7506]` | `13974` |
 
 ---
 
-## 3. Zero-Leakage Training Data Sources (`manifests/training_catalog.json`)
+## 5. Quick Start (Local GPU or Google Colab A100/H100)
 
-Cross-resolution 2D→3D supervision projected via native 7.9–9.4 µm `tifxyz` meshes onto the exact same synchrotron beamlines (`9.362 µm @ 113 keV` and `8.640 µm @ 116 keV`) as the 13 Grand Prize evaluation scrolls:
-
-- **`PHerc0139`** (9.362 µm, 38 paired segments, 2 surface prediction zarrs)
-- **`PHerc0814`** (9.362 µm, 19 paired segments, 1 surface prediction zarr — recommended cross-scroll validation holdout)
-- **`PHerc0500P2`** (9.362 µm, 46 paired segments, 1 surface prediction zarr)
-- **`PHerc0841`** (9.366 µm, 3 paired segments, 1 surface prediction zarr)
-- **`PHerc0009B`** (8.640 µm, 18 paired segments — matches the 8.64 µm / 116 keV Grand Prize scans!)
-- **`PHerc0172`** (7.910 µm, 53 paired segments)
-- **`PHercParis4`** (2.400 µm / 7.910 µm, 80 paired segments + April-2026 `ink-detection-3d-zarr`)
-- **`PHerc1667`** (7.910 µm, 19 paired segments)
-
-All pseudo-labels in the catalog are restricted to vetted pre-GP recipes (`new_canon_autoresearch_recipe`, `mrg20736-1um`, `timesformer_scroll5`, `ink9um-hybrid3d2d`) and curated Hugging Face `scrollprize/datasets` `ink_9um` annotations to guarantee zero indirect contamination from reserved evaluation regions.
-
----
-
-## 4. Quick Start (Google Colab A100/H100 or Local)
-
-Open [`notebooks/Colab_3D_Ink_Pipeline.ipynb`](notebooks/Colab_3D_Ink_Pipeline.ipynb) directly in Google Colab, or run from the CLI:
+Open [`notebooks/Colab_3D_Ink_Pipeline.ipynb`](notebooks/Colab_3D_Ink_Pipeline.ipynb) directly in Google Colab (supports scaling `--crop-size 192` native DINOVOL crop size on A100/H100), or run via CLI:
 
 ```bash
-# Install (pure Python + PyTorch, no C++ compilation needed)
+# 1. Install pure-Python/PyTorch package (no C++ compilation needed)
 pip install -e ".[train,dev]"
 
-# 1. Verify zero-leakage compliance guard & unit tests
+# 2. Run unit tests & fail-closed compliance audits on both coordinate ledgers
 pytest -q
+ink3d-audit --ledger manifests/training_regions_v3_zerodrift.json
 ink3d-audit --ledger manifests/training_regions_used.json
 
-# 2. Stream & project 3D training cubes from S3 Open Data (updates training_regions_used.json)
-ink3d-build-dataset \
-  --catalog manifests/training_catalog.json \
-  --out-dir data/shards \
-  --ledger manifests/training_regions_used.json \
-  --scrolls PHerc0139 PHerc0814 PHerc0500P2 PHerc0841 PHerc0009B PHerc0172 \
-  --crop-size 128 \
-  --max-segments-per-scroll 6 \
-  --cubes-per-segment 12
+# 3. Download officially whitelisted DINOVOL-640k v3 checkpoint (643 MB)
+python -c "from huggingface_hub import hf_hub_download; print(hf_hub_download('scrollprize/dinovol_8um_ps192_102126', 'teacher_step_640000.pt', local_dir='pretrained/dinovol_8um_ps192'))"
 
-# 3. Train multi-task InkSurfaceResUNet3D (BF16 + EMA, cross-scroll holdout on PHerc0814)
-ink3d-train \
-  --shards-dir data/shards \
-  --out-dir checkpoints/resunet3d_v1 \
-  --ledger manifests/training_regions_used.json \
-  --val-scrolls PHerc0814 \
-  --crop-size 128 \
-  --epochs 30
+# 4. Build zero-drift 8-scroll 3D dataset (~1,232 cubes) and train Phase 3A -> Phase 3B
+python scripts/run_round3_dinovol640k.py \
+  --work-dir . \
+  --dinovol-ckpt pretrained/dinovol_8um_ps192/teacher_step_640000.pt \
+  --epochs-3a 15 \
+  --epochs-3b 20 \
+  --unfreeze-blocks 4
 
-# 4. Run whole-volume or z-ROI 3D inference
+# 5. Run rule-compliant whole-volume or z-ROI 3D inference on any 8-9.6 um scroll
 ink3d-infer \
   --input-zarr https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc0814/volumes/20250804134230-9.362um-1.2m-113keV-masked.zarr \
-  --checkpoint checkpoints/resunet3d_v1/best.pt \
+  --checkpoint checkpoints/dinovol640k_v3_phase3b_finetune/best.pt \
   --output-zarr outputs/pherc0814_zroi_ink.zarr \
   --pixel-size-um 9.362 \
   --crop-size 128 \
   --overlap 0.25 \
-  --z-range 9000 9256
+  --z-range 3500 4000 \
+  --surface-gate-alpha 0.20
+
+# 6. Judge-aligned 3D-to-2D flattened letter readability & anti-bleeding evaluation
+python scripts/eval_flattened_letters.py \
+  --catalog manifests/zerodrift_v3_catalog.json \
+  --checkpoint checkpoints/dinovol640k_v3_phase3b_finetune/best.pt \
+  --scroll-id PHerc0009B \
+  --volume-id 20250820154339 \
+  --segment-index 7 \
+  --uv-window-9um 512 \
+  --surface-gate-alpha 0.20
 ```
 
 ---
 
-## 5. Repository Structure
+## 6. Repository Structure
 
 ```text
 3D-Ink-data/
 ├── LICENSE
 ├── pyproject.toml
 ├── manifests/
-│   ├── reserved_regions.json        # Live-verified shapes & top-third cutoffs for all 13 GP scrolls
-│   ├── training_catalog.json        # 9 zero-leakage scrolls & 276 vetted tifxyz+ink pairs + DINOVOL list
-│   └── training_regions_used.json   # Exact coordinate ledger of every generated/used training cube
+│   ├── reserved_regions.json               # Live-verified shapes & top-third cutoffs for all 13 GP scrolls
+│   ├── training_catalog.json               # 9 zero-leakage scrolls & 276 vetted tifxyz+ink pairs
+│   ├── zerodrift_v3_catalog.json           # 11 strictly same-volume zero-drift sources across 8 scrolls
+│   ├── training_regions_used.json          # Audited Round 1/2 coordinate ledger (596 cubes, 0 violations)
+│   └── training_regions_v3_zerodrift.json  # Audited Round 3 zero-drift coordinate ledger (1,232 cubes, 0 violations)
+├── docs/
+│   ├── assets/                             # Unseen-scroll 3D slice & wide-field flattened evaluation PNGs
+│   └── results/                            # Machine-readable Round 3A/3B & per-volume TTA benchmark JSONs
 ├── scripts/
-│   └── build_catalog_from_metadata.py
+│   ├── build_catalog_from_metadata.py      # Rebuilds reserved & training manifests from live S3 metadata
+│   ├── build_zerodrift_v3_catalog.py       # Generates strictly same-volume zero-drift catalog
+│   ├── build_zerodrift_v3_dataset.py       # Multi-threaded compact-segment + direct ink3d cube builder
+│   ├── run_round3_dinovol640k.py           # End-to-end Round 3 zero-drift + Phase 3A/3B training & eval
+│   ├── eval_flattened_letters.py           # 3D->2D flattened recto readability & ±4.5 vox anti-bleeding eval
+│   └── eval_round3_breakdown.py            # Per-volume (L2 vs native 9 um) + 4x 3D-flip TTA evaluator
 ├── src/ink3d/
-│   ├── compliance.py                # Fail-closed reserved-region & <= 2.5 mm crop validator (`ink3d-audit`)
-│   ├── zarr_io.py                   # OME-Zarr S3/HTTPS/local I/O + crop-local percentile normalization
-│   ├── tifxyz_projector.py          # 2D->3D normal-aware ink + recto surface + off-sheet anti-bleed splatting
-│   ├── dataset_builder.py           # Cloud-streaming 3D cube shard builder (`ink3d-build-dataset`)
-│   ├── losses.py                    # Masked Dice + smoothed BCE + off-sheet anti-bleed + surface loss
-│   ├── train.py                     # Reproducible BF16 + EMA training loop (`ink3d-train`)
-│   ├── infer.py                     # Low-RAM macro-block whole-volume / z-ROI 3D inference (`ink3d-infer`)
-│   └── models/resunet3d.py          # Multi-task 3D Residual Encoder U-Net (`InkSurfaceResUNet3D`)
+│   ├── compliance.py                       # Fail-closed reserved-region & <= 2.5 mm validator (`ink3d-audit`)
+│   ├── zarr_io.py                          # OME-Zarr S3/HTTPS/local I/O (Zarr v2 & v3) + proxy support
+│   ├── tifxyz_projector.py                 # Memory-efficient 2D->3D normal-aware ink + anti-bleed splatting
+│   ├── losses.py                           # Label-smoothing de-calibration + Focal-BCE/Dice + anti-bleed loss
+│   ├── train.py                            # FP16/BF16 + differential LR + EMA + multi-scroll val (`ink3d-train`)
+│   ├── infer.py                            # Low-RAM macro-block whole-volume / z-ROI inference (`ink3d-infer`)
+│   ├── dinovol/                            # Pure-PyTorch vendored DINOVOL v2/v3 + pretrained PointDenseHead
+│   └── models/                             # `DinovolInkUNet3D` (70.59M) & `InkSurfaceResUNet3D`
 ├── notebooks/
-│   └── Colab_3D_Ink_Pipeline.ipynb  # One-click Google Colab A100/H100 notebook
+│   └── Colab_3D_Ink_Pipeline.ipynb         # One-click Colab A100/H100 notebook (128^3 / 192^3 scale-up)
 └── tests/
-    └── test_pipeline.py             # Compliance, projection, training, and z-ROI inference tests
+    └── test_pipeline.py                    # 7 end-to-end compliance, projection, dense-head, train & infer tests
 ```
-
----
-
-## 6. Roadmap Toward the \$150,000 Bar (34-Day Sprint Plan)
-
-1. **Week 1 (Baseline & Data Quality):** Build 500–1,000 `128³` cubes across all 6–8 zero-leakage scrolls; visually verify 2D→3D `tifxyz` registration and train baseline `InkSurfaceResUNet3D` (`base_channels=32/48`).
-2. **Week 2 (Human `ink_9um` Integration + `192³`/`256³` Scale-Up):** Add curated human labels from `huggingface.co/buckets/scrollprize/datasets/tree/ink_9um` and scale crops to `192³`–`256³` (≤ 2.40 mm) on A100/H100 with resolution-jitter augmentation bridging 7.91 / 8.64 / 9.362 µm.
-3. **Week 3 (Whitelisted DINOVOL 8–9.6 µm Guidance & Self-Distillation):** Enable `dino_distill_dim` supervision from officially whitelisted `scrollprize/dinovol_ps8_9.6um_101626` and `scrollprize/dinovol_8um_ps192_102126`, then run 1–2 rounds of cross-scroll self-distillation strictly on non-reserved scrolls.
-4. **Week 4 (Evaluation & Final Submission):** Inspect predictions on held-out regions (`PHerc0814`, `PHerc0009B`, and qualitative inspection on reserved regions per rules without training on them), freeze single unified model + open-source weights + audited `training_regions_used.json`, and submit via the official form before **2027-01-10 23:59 PT**.
 
 ---
 

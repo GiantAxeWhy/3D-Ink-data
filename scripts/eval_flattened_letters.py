@@ -118,9 +118,9 @@ def evaluate_flattened_segment(
     sy = surface.scale_y if abs(surface.scale_y - eff_sy) / max(eff_sy, 1e-6) < 0.05 else eff_sy
     sx = surface.scale_x if abs(surface.scale_x - eff_sx) / max(eff_sx, 1e-6) < 0.05 else eff_sx
 
-    # Find highest-ink UV window in the segment (at native ~9 um output grid)
-    uv_h_ink = min(H_ink, int(round(uv_window_9um * (surface.scale_y / max(sy, 1e-6)))))
-    uv_w_ink = min(W_ink, int(round(uv_window_9um * (surface.scale_x / max(sx, 1e-6)))))
+    # Find highest-ink UV window in the segment (at native ~9 um output grid, accounting for coord_div on L2)
+    uv_h_ink = min(H_ink, int(round(uv_window_9um * coord_div * (surface.scale_y / max(sy, 1e-6)))))
+    uv_w_ink = min(W_ink, int(round(uv_window_9um * coord_div * (surface.scale_x / max(sx, 1e-6)))))
     step_y = max(1, uv_h_ink // 2)
     step_x = max(1, uv_w_ink // 2)
 
@@ -129,8 +129,9 @@ def evaluate_flattened_segment(
     for v0 in range(0, max(1, H_ink - uv_h_ink + 1), step_y):
         for u0 in range(0, max(1, W_ink - uv_w_ink + 1), step_x):
             patch = ink_2d[v0 : v0 + uv_h_ink : 8, u0 : u0 + uv_w_ink : 8]
-            score = float((patch >= 128).mean()) if patch.dtype == np.uint8 else float((patch >= 0.5).mean())
-            # Also verify center of window maps to a valid tifxyz cell
+            pos_frac = float((patch >= 128).mean()) if patch.dtype == np.uint8 else float((patch >= 0.5).mean())
+            # Prefer rich multi-letter patches with balanced ink/background (~15-45% ink), avoiding 95% solid blobs
+            score = pos_frac * (1.0 - pos_frac) if pos_frac >= 0.04 else pos_frac * 0.1
             cy_g = int(np.clip(round((v0 + uv_h_ink / 2) * sy), 0, surface.x.shape[0] - 1))
             cx_g = int(np.clip(round((u0 + uv_w_ink / 2) * sx), 0, surface.x.shape[1] - 1))
             if surface.valid[cy_g, cx_g] and score > best_score:
@@ -222,17 +223,17 @@ def evaluate_flattened_segment(
     print(json.dumps(metrics, indent=2), flush=True)
 
     # Render 3-panel flattened surface comparison (GT 2.4um vs 3D-Pred on Recto vs 3D-Pred Off-Sheet)
-    fig, axes = plt.subplots(1, 3, figsize=(16, 5.5))
+    fig, axes = plt.subplots(1, 3, figsize=(16, 5.8))
     axes[0].imshow(gt_patch, cmap="gray", vmin=0, vmax=1)
-    axes[0].set_title(f"GT 2.4um Ink ({scroll_id}/{seg['segment_id']})")
+    axes[0].set_title(f"GT Reference Ink ({scroll_id}/{seg['segment_id']})", fontsize=10)
     vmax = max(0.35, float(np.percentile(recto_pred[valid_eval], 99.5)))
     axes[1].imshow(recto_pred, cmap="gray", vmin=0, vmax=vmax)
-    axes[1].set_title(f"Pure-3D Pred on Recto (±1.5 vox)\nAUC={roc_auc:.3f} AP={pr_auc:.3f} F1={best_f1:.3f}")
+    axes[1].set_title(f"Pure-3D Pred on Recto (±1.5 vox)\nAUC={roc_auc:.3f} AP={pr_auc:.3f} F1={best_f1:.3f}", fontsize=10)
     axes[2].imshow(offsheet_pred, cmap="gray", vmin=0, vmax=vmax)
-    axes[2].set_title(f"Pure-3D Pred Off-Sheet (±4.5 vox)\nmean={off_mean:.3f} (ratio={metrics['sheet_contrast_ratio']}x)")
+    axes[2].set_title(f"Pure-3D Pred Off-Sheet (±4.5 vox)\nmean={off_mean:.3f} (contrast={metrics['sheet_contrast_ratio']}x)", fontsize=10)
     for ax in axes:
         ax.axis("off")
-    plt.tight_layout()
+    plt.tight_layout(pad=1.5)
     png_path = out_dir / f"{tag}_{scroll_id}_flattened_letters.png"
     plt.savefig(png_path, dpi=180)
     plt.close(fig)

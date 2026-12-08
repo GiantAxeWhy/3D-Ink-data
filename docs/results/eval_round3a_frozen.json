@@ -1,0 +1,35 @@
+{
+  "tag": "round3a_frozen",
+  "checkpoint": "E:\\vesuvius_3d_ink\\3D-Ink-data\\checkpoints\\dinovol640k_v3_phase3a_frozen\\best.pt",
+  "epoch": 15,
+  "macro_roc_auc": 0.5686,
+  "macro_pr_auc": 0.1579,
+  "per_scroll": {
+    "PHerc0009B": {
+      "num_cubes": 120,
+      "roc_auc": 0.5799,
+      "pr_auc": 0.1363,
+      "best_thr": 0.15,
+      "best_f1": 0.1989,
+      "surface_3d_dice": 0.3864,
+      "mean_prob_onsheet_ink": 0.1806,
+      "mean_prob_onsheet_noink": 0.1203,
+      "mean_prob_offsheet_guard": 0.1216,
+      "mean_prob_air": 0.0744,
+      "sheet_contrast_ratio": 1.48
+    },
+    "PHerc0814": {
+      "num_cubes": 120,
+      "roc_auc": 0.5573,
+      "pr_auc": 0.1795,
+      "best_thr": 0.05,
+      "best_f1": 0.2468,
+      "surface_3d_dice": 0.505,
+      "mean_prob_onsheet_ink": 0.238,
+      "mean_prob_onsheet_noink": 0.1884,
+      "mean_prob_offsheet_guard": 0.1776,
+      "mean_prob_air": 0.0289,
+      "sheet_contrast_ratio": 1.34
+    }
+  }
+}
