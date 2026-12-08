@@ -234,7 +234,9 @@ def train_model(
     dinovol_ckpt: Path | None = None,
     freeze_backbone: bool = True,
     unfreeze_last_blocks: int = 0,
+    unfreeze_dense_head: bool | None = None,
     backbone_lr_mult: float = 0.1,
+    dense_head_lr_mult: float = 0.25,
     crop_size: int = 128,
     max_pixel_size_um: float = 9.366,
     base_channels: int = 32,
@@ -271,6 +273,7 @@ def train_model(
     amp_dtype = torch.bfloat16 if native_bf16 else torch.float16
 
     if arch == "dinovol":
+        freeze_dh = None if unfreeze_dense_head is None else (not unfreeze_dense_head)
         if resume_path is not None and resume_path.exists():
             rck = torch.load(resume_path, map_location="cpu", weights_only=False)
             dcfg = DinovolInkConfig.from_dict(rck["model_config"])
@@ -279,6 +282,7 @@ def train_model(
             model.set_backbone_trainable(
                 freeze_all=freeze_backbone,
                 unfreeze_last_blocks=unfreeze_last_blocks,
+                freeze_dense_head=freeze_dh,
             )
             norm_scheme = dcfg.normalization_scheme
             model_cfg_dict = dcfg.to_dict()
@@ -291,6 +295,8 @@ def train_model(
                 grad_checkpoint=grad_checkpoint,
                 freeze_backbone=freeze_backbone,
                 unfreeze_last_blocks=unfreeze_last_blocks,
+                use_dense_head=True,
+                freeze_dense_head=(freeze_backbone and unfreeze_last_blocks <= 0) if freeze_dh is None else freeze_dh,
             )
             norm_scheme = model.config.normalization_scheme
             model_cfg_dict = model.config.to_dict()
@@ -336,11 +342,17 @@ def train_model(
 
     criterion = Ink3DMultiTaskLoss()
 
-    # Differential LR for unfrozen DINOVOL backbone vs decoder
+    # Differential LR for unfrozen DINOVOL backbone vs pretrained PointDenseHead vs decoder
     if arch == "dinovol":
         bb_params = [p for n, p in model.named_parameters() if p.requires_grad and n.startswith("backbone.")]
-        dec_params = [p for n, p in model.named_parameters() if p.requires_grad and not n.startswith("backbone.")]
+        dh_params = [p for n, p in model.named_parameters() if p.requires_grad and n.startswith("dense_head.")]
+        dec_params = [
+            p for n, p in model.named_parameters()
+            if p.requires_grad and not n.startswith("backbone.") and not n.startswith("dense_head.")
+        ]
         param_groups = [{"params": dec_params, "lr": lr}]
+        if dh_params:
+            param_groups.append({"params": dh_params, "lr": lr * dense_head_lr_mult})
         if bb_params:
             param_groups.append({"params": bb_params, "lr": lr * backbone_lr_mult})
     else:
@@ -431,18 +443,20 @@ def train_model(
                 update_ema(ema_model, model, decay=min(ema_decay, 1.0 - 1.0 / (global_step + 10.0)))
                 global_step += 1
 
-        # Cross-scroll validation using EMA weights
+        # Cross-scroll validation using EMA weights (tracks per-scroll & overall metrics)
         ema_model.eval()
         val_loss_sum = 0.0
         all_gt: list[np.ndarray] = []
         all_pr: list[np.ndarray] = []
+        by_scroll_gt: dict[str, list[np.ndarray]] = {}
+        by_scroll_pr: dict[str, list[np.ndarray]] = {}
         surf_inter = 0.0
         surf_denom = 0.0
         off_sum = 0.0
         off_cnt = 0.0
 
         with torch.no_grad():
-            for batch in val_loader:
+            for val_idx, batch in enumerate(val_loader):
                 ct = batch["ct"].to(device, non_blocking=True)
                 ink_t = batch["ink_target"].to(device, non_blocking=True)
                 ink_m = batch["ink_mask"].to(device, non_blocking=True)
@@ -468,8 +482,13 @@ def train_model(
                 ink_gt = ink_t.squeeze().cpu().numpy()
                 on = ink_m.squeeze().cpu().numpy() >= 0.9
                 if on.any():
-                    all_gt.append((ink_gt[on] >= 0.5).astype(np.float32)[::4])
-                    all_pr.append(ink_p[on][::4])
+                    g_sub = (ink_gt[on] >= 0.5).astype(np.float32)[::4]
+                    p_sub = ink_p[on][::4]
+                    all_gt.append(g_sub)
+                    all_pr.append(p_sub)
+                    sc_name = val_shards[val_idx].name.split("_")[0]
+                    by_scroll_gt.setdefault(sc_name, []).append(g_sub)
+                    by_scroll_pr.setdefault(sc_name, []).append(p_sub)
 
                 off = off_m.squeeze().cpu().numpy() > 0.5
                 if off.any():
@@ -485,11 +504,23 @@ def train_model(
 
         y_true = np.concatenate(all_gt) if all_gt else np.zeros((0,), dtype=np.float32)
         y_score = np.concatenate(all_pr) if all_pr else np.zeros((0,), dtype=np.float32)
-        val_auc = fast_roc_auc(y_true, y_score)
+        pooled_auc = fast_roc_auc(y_true, y_score)
         val_ap = fast_pr_auc(y_true, y_score)
         val_thr, val_f1 = best_threshold_f1(y_true, y_score)
         val_surf_dice = (2.0 * surf_inter) / max(surf_denom, 1.0)
         val_off_bleed = off_sum / max(off_cnt, 1.0)
+
+        per_scroll_auc: dict[str, float] = {}
+        for sc_name in sorted(by_scroll_gt.keys()):
+            per_scroll_auc[sc_name] = round(
+                fast_roc_auc(np.concatenate(by_scroll_gt[sc_name]), np.concatenate(by_scroll_pr[sc_name])), 4
+            )
+        # Scroll-balanced macro AUC when evaluating multiple held-out scrolls
+        val_auc = (
+            float(np.mean(list(per_scroll_auc.values())))
+            if len(per_scroll_auc) > 1
+            else pooled_auc
+        )
 
         avg_train = train_loss_sum / max(1, n_batches)
         avg_val = val_loss_sum / max(1, len(val_loader))
@@ -500,6 +531,8 @@ def train_model(
             "train_loss": round(avg_train, 5),
             "val_loss": round(avg_val, 5),
             "val_roc_auc": round(val_auc, 5),
+            "val_pooled_auc": round(pooled_auc, 5),
+            "val_per_scroll_auc": per_scroll_auc,
             "val_pr_auc": round(val_ap, 5),
             "val_best_f1": round(val_f1, 5),
             "val_best_thr": round(val_thr, 2),
@@ -508,9 +541,10 @@ def train_model(
             "lr": cur_lr,
         }
         history.append(rec)
+        sc_str = " ".join(f"{k}={v:.4f}" for k, v in per_scroll_auc.items())
         print(
             f"Epoch {epoch:03d}/{epochs:03d} | train={avg_train:.4f} | val={avg_val:.4f} | "
-            f"AUC={val_auc:.4f} | AP={val_ap:.4f} | F1={val_f1:.4f}@{val_thr:.2f} | "
+            f"AUC={val_auc:.4f} ({sc_str}) | AP={val_ap:.4f} | F1={val_f1:.4f}@{val_thr:.2f} | "
             f"surfDice={val_surf_dice:.4f} | bleed={val_off_bleed:.3f} | lr={cur_lr:.2e}",
             flush=True,
         )

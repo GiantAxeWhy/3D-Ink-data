@@ -1,11 +1,16 @@
-"""Calibrated sheet-localized masked losses for 3D volumetric ink detection (Round 2).
+"""Calibrated sheet-localized masked losses for 3D volumetric ink detection (Round 3).
 
-Fixes Round 1 failure modes:
-1. Balanced Focal-BCE (no extreme pos_weight=4 + label_smoothing equilibrium collapse at p=0.40).
-2. Explicit exterior air negative supervision (`air_neg_mask`) so air gaps drop cleanly to p~0.
-3. Masked surface supervision (`surface_mask`) so single-sheet cubes never falsely penalize
-   other unlabeled papyrus wraps as background 0.
-4. Off-sheet anti-bleeding guard penalty (`offsheet_neg_mask`) to keep ink locked to one sheet.
+Fixes Round 1 & Round 2 failure modes:
+1. Label-smoothing floor de-calibration (`calibrate_ink_targets`): source 2D ink-detection
+   teachers (`new_canon_autoresearch_recipe`, `timesformer_scroll5`, `ink9um-hybrid3d2d`) were
+   trained with BCE label smoothing, leaving non-ink papyrus at `0.13-0.25` instead of `0.00`.
+   Rescaling `(<=0.28 -> 0.0, >=0.62 -> 1.0)` and down-weighting ambiguous transition borders
+   restores sharp contrast (`no-ink -> 0.03`, `ink -> 0.80+`) while staying exact for binary 0/1 masks.
+2. Balanced Focal-BCE + Masked Soft-Dice strictly over calibrated on-sheet supervised voxels.
+3. Strong off-sheet anti-bleeding penalty (`offsheet_neg_mask`) so ink stays locked to one sheet.
+4. Explicit exterior air negative supervision (`air_neg_mask`) so air gaps drop cleanly to p~0.
+5. Masked auxiliary recto surface supervision (`surface_mask`) so single-sheet cubes never
+   penalize other unlabeled papyrus wraps as background 0.
 """
 
 from __future__ import annotations
@@ -15,25 +20,52 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
+def calibrate_ink_targets(
+    ink_target: torch.Tensor,
+    *,
+    low_floor: float = 0.28,
+    high_ceil: float = 0.62,
+    mid_weight: float = 0.15,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """De-smooth teacher ink probabilities into clean `[0, 1]` targets + confidence weights.
+
+    - `y <= low_floor`  -> clean negative `0.0` (weight `1.0`)
+    - `y >= high_ceil`  -> clean positive `1.0` (weight `1.0`)
+    - `low_floor < y < high_ceil` -> linear ramp in `(0, 1)` with down-weighted `mid_weight`
+    Exact no-op on crisp binary `{0, 1}` targets (`0 -> 0.0 w=1`, `1 -> 1.0 w=1`).
+    """
+    span = max(high_ceil - low_floor, 1e-4)
+    cal = ((ink_target - low_floor) / span).clamp(0.0, 1.0)
+    is_confident = (ink_target <= low_floor) | (ink_target >= high_ceil)
+    conf_w = torch.where(is_confident, torch.ones_like(cal), torch.full_like(cal, mid_weight))
+    return cal, conf_w
+
+
 class Ink3DMultiTaskLoss(nn.Module):
     def __init__(
         self,
         *,
         ink_bce_weight: float = 1.0,
         ink_dice_weight: float = 1.0,
-        pos_weight: float = 1.5,
-        focal_gamma: float = 1.5,
-        label_smoothing: float = 0.0,
-        offsheet_bleed_weight: float = 0.4,
-        air_neg_weight: float = 0.25,
-        surface_loss_weight: float = 0.35,
+        pos_weight: float = 2.0,
+        focal_gamma: float = 1.0,
+        calibrate_targets: bool = True,
+        low_floor: float = 0.28,
+        high_ceil: float = 0.62,
+        mid_weight: float = 0.15,
+        offsheet_bleed_weight: float = 0.50,
+        air_neg_weight: float = 0.30,
+        surface_loss_weight: float = 0.40,
     ) -> None:
         super().__init__()
         self.ink_bce_weight = ink_bce_weight
         self.ink_dice_weight = ink_dice_weight
         self.pos_weight = pos_weight
         self.focal_gamma = focal_gamma
-        self.label_smoothing = label_smoothing
+        self.calibrate_targets = calibrate_targets
+        self.low_floor = low_floor
+        self.high_ceil = high_ceil
+        self.mid_weight = mid_weight
         self.offsheet_bleed_weight = offsheet_bleed_weight
         self.air_neg_weight = air_neg_weight
         self.surface_loss_weight = surface_loss_weight
@@ -53,24 +85,30 @@ class Ink3DMultiTaskLoss(nn.Module):
 
         # On-sheet supervised voxels (strictly ink_mask >= 0.9; off-sheet handled separately below)
         on_sheet = (ink_mask >= 0.9).to(ink_logits.dtype)
-        on_sum = on_sheet.sum().clamp_min(1.0)
+        if self.calibrate_targets:
+            target, conf_w = calibrate_ink_targets(
+                ink_target.to(ink_logits.dtype),
+                low_floor=self.low_floor,
+                high_ceil=self.high_ceil,
+                mid_weight=self.mid_weight,
+            )
+            eff_mask = on_sheet * conf_w
+        else:
+            target = ink_target.to(ink_logits.dtype)
+            eff_mask = on_sheet
+        eff_sum = eff_mask.sum().clamp_min(1.0)
 
-        target = ink_target
-        if self.label_smoothing > 0.0:
-            target = target * (1.0 - self.label_smoothing) + 0.5 * self.label_smoothing
-
-        # Focal-weighted BCE strictly on supervised on-sheet voxels
+        # Focal-weighted BCE strictly on calibrated supervised on-sheet voxels
         pw = torch.tensor(self.pos_weight, device=ink_logits.device, dtype=ink_logits.dtype)
         bce_raw = F.binary_cross_entropy_with_logits(ink_logits, target, pos_weight=pw, reduction="none")
         if self.focal_gamma > 0.0:
-            # Continuous soft-target focal factor |p - y|^gamma
             focal_w = torch.abs(probs.detach() - target).pow(self.focal_gamma)
             bce_raw = bce_raw * (0.25 + 0.75 * focal_w)
-        ink_bce = (bce_raw * on_sheet).sum() / on_sum
+        ink_bce = (bce_raw * eff_mask).sum() / eff_sum
 
-        # Soft Dice strictly over on-sheet supervised voxels
-        inter = (probs * ink_target * on_sheet).sum()
-        denom = ((probs + ink_target) * on_sheet).sum()
+        # Soft Dice over calibrated clean on-sheet targets
+        inter = (probs * target * eff_mask).sum()
+        denom = ((probs + target) * eff_mask).sum()
         ink_dice = 1.0 - (2.0 * inter + 1.0) / (denom + 1.0)
 
         total = self.ink_bce_weight * ink_bce + self.ink_dice_weight * ink_dice

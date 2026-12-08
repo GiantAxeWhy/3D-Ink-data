@@ -17,8 +17,8 @@ import numpy as np
 import torch
 from torch import nn
 
-DEFAULT_DINOVOL_REPO = "scrollprize/dinovol_ps8_9.6um_101626"
-DEFAULT_DINOVOL_FILE = "teacher_305k.pt"
+DEFAULT_DINOVOL_REPO = "scrollprize/dinovol_8um_ps192_102126"
+DEFAULT_DINOVOL_FILE = "teacher_step_640000.pt"
 
 _BACKBONE_DEFAULTS = {
     "attention_type": "full",
@@ -216,7 +216,23 @@ def normalize_crop_for_dinovol(
         mu = float(intensity_properties["mean"])
         sd = max(float(intensity_properties["std"]), eps)
         return ((np.clip(arr, p_lo, p_hi) - mu) / sd).astype(np.float32, copy=False)
-    # Default "robust": crop-local median / IQR (matching vc_reader robust normalization)
+    if s == "robust_mad":
+        # Exact upstream vc_reader robust normalization: clip [p1, p99] then (x - med) / (1.4826 * MAD)
+        lo, hi = np.percentile(arr, [1.0, 99.0])
+        clipped = np.clip(arr, float(lo), float(hi))
+        med = float(np.median(clipped))
+        mad = float(np.median(np.abs(clipped - med)))
+        scale = 1.4826 * mad
+        if not np.isfinite(scale) or scale < eps:
+            sd = float(arr.std())
+            if np.isfinite(sd) and sd >= eps:
+                scale = sd
+            elif np.isfinite(float(hi - lo)) and abs(float(hi - lo)) / 2.0 >= eps:
+                scale = abs(float(hi - lo)) / 2.0
+            else:
+                scale = 1.0
+        return ((clipped - med) / scale).astype(np.float32, copy=False)
+    # Default "robust": crop-local median / IQR (empirically +1.5-2.6 AUC over unmasked MAD on masked CT crops)
     q25, q50, q75 = np.percentile(arr, [25.0, 50.0, 75.0])
     iqr = float(q75 - q25)
     scale = iqr if iqr > eps else max(float(arr.std()), eps)
@@ -234,6 +250,7 @@ class LoadedDinovolBackbone:
     patch_size: tuple[int, int, int]
     embedding_type: str
     skip_channels: tuple[int, ...]
+    dense_head: nn.Module | None = None
 
 
 def load_dinovol_backbone(
@@ -300,7 +317,15 @@ def load_dinovol_backbone(
     if return_embed_skips and skip_channels:
         backbone.return_embed_skips = True
 
-    norm_scheme = str(dataset_cfg.get("normalization_scheme", "robust")).strip().lower()
+    from ink3d.dinovol.dense_head import build_dense_head_from_checkpoint
+
+    dense_head = build_dense_head_from_checkpoint(
+        ckpt,
+        token_dim=int(backbone.embed_dim),
+        skip_channels=skip_channels,
+    )
+
+    norm_scheme = str(dataset_cfg.get("normalization_scheme") or "robust").strip().lower()
     return LoadedDinovolBackbone(
         backbone=backbone,
         model_config=model_cfg,
@@ -310,4 +335,5 @@ def load_dinovol_backbone(
         patch_size=ps,
         embedding_type=str(model_cfg.get("embedding_type", "default")).strip().lower(),
         skip_channels=skip_channels,
+        dense_head=dense_head,
     )

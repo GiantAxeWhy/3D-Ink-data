@@ -19,8 +19,11 @@ from ink3d.compliance import (
     validate_crop_physical_size,
     validate_training_region,
 )
+from ink3d.dinovol.dense_head import PointDenseHead
+from ink3d.dinovol.loader import normalize_crop_for_dinovol
 from ink3d.infer import run_volume_inference
-from ink3d.losses import Ink3DMultiTaskLoss
+from ink3d.losses import Ink3DMultiTaskLoss, calibrate_ink_targets
+from ink3d.models.dinovol_unet3d import DinovolInkConfig, DinovolInkUNet3D
 from ink3d.models.resunet3d import InkSurfaceResUNet3D, ModelConfig
 from ink3d.tifxyz_projector import TifXYZSurface, project_2d_ink_to_3d_crop
 from ink3d.train import train_model
@@ -244,3 +247,61 @@ def test_end_to_end_train_and_zroi_inference(tmp_path: Path) -> None:
     assert pred_out.shape == (40, 50, 50)
     assert pred_out.dtype == np.uint8
     assert pred_out.max() > 0
+
+
+def test_label_calibration_and_dinovol_dense_head_3skip_and_4skip() -> None:
+    # 1. Verify label-smoothing floor de-calibration
+    raw = torch.tensor([0.0, 0.13, 0.25, 0.45, 0.70, 0.94, 1.0])
+    cal, w = calibrate_ink_targets(raw, low_floor=0.28, high_ceil=0.62, mid_weight=0.15)
+    assert cal[0] == 0.0 and cal[1] == 0.0 and cal[2] == 0.0  # floor -> exact 0
+    assert cal[4] == 1.0 and cal[5] == 1.0 and cal[6] == 1.0  # confident ink -> exact 1
+    assert 0.4 < float(cal[3]) < 0.6 and float(w[3]) == pytest.approx(0.15)
+    assert float(w[1]) == 1.0 and float(w[5]) == 1.0
+
+    # 2. Verify both robust (IQR) and robust_mad (vc_reader exact) normalizations
+    rng = np.random.default_rng(7)
+    arr = rng.integers(0, 255, size=(16, 16, 16), dtype=np.uint8)
+    n_iqr = normalize_crop_for_dinovol(arr, scheme="robust")
+    n_mad = normalize_crop_for_dinovol(arr, scheme="robust_mad")
+    assert np.isfinite(n_iqr).all() and np.isfinite(n_mad).all()
+
+    # 3. Verify DinovolInkUNet3D + PointDenseHead for BOTH 3-skip (640k v3) & 4-skip (305k v2)
+    class _DummyDownProj(torch.nn.Module):
+        def __init__(self, skips: tuple[int, ...]) -> None:
+            super().__init__()
+            self.skip_channels = skips
+
+    class _DummyBackbone(torch.nn.Module):
+        def __init__(self, embed_dim: int, skips: tuple[int, ...]) -> None:
+            super().__init__()
+            self.embed_dim = embed_dim
+            self.patch_size = (8, 8, 8)
+            self.down_projection = _DummyDownProj(skips)
+            self.return_embed_skips = True
+
+        def forward_features(self, x: torch.Tensor, masks=None, view_kind: str = "global"):
+            B, _, D, H, W = x.shape
+            gd, gh, gw = D // 8, H // 8, W // 8
+            toks = torch.randn(B, gd * gh * gw, self.embed_dim, device=x.device, dtype=x.dtype)
+            sks = [
+                torch.randn(B, ch, D // (2 ** i), H // (2 ** i), W // (2 ** i), device=x.device, dtype=x.dtype)
+                for i, ch in enumerate(self.down_projection.skip_channels)
+            ]
+            return {"x_norm_patchtokens": toks, "embed_skips": sks}
+
+    for embed_dim, skips in [(64, (8, 16, 32)), (64, (8, 16, 32, 48))]:
+        bb = _DummyBackbone(embed_dim, skips)
+        dh = PointDenseHead(token_dim=embed_dim, skip_channels=skips, hidden_dim=32, out_dim=16, ink_dim=8, fpn_dim=16)
+        cfg = DinovolInkConfig(
+            dinovol_model_config={},
+            decoder_channels=(32, 24, 16, 8),
+            crop_size=(32, 32, 32),
+            grad_checkpoint=False,
+            dense_head_config=dh.config_dict(),
+            dense_head_z_chunk=8,
+        )
+        model = DinovolInkUNet3D(cfg, backbone=bb, dense_head=dh)
+        out = model(torch.randn(1, 1, 32, 32, 32))
+        assert out["ink_logits"].shape == (1, 1, 32, 32, 32)
+        assert out["surface_logits"].shape == (1, 1, 32, 32, 32)
+        (out["ink_logits"].mean() + out["surface_logits"].mean()).backward()

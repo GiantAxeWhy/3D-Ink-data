@@ -66,27 +66,51 @@ def evaluate_flattened_segment(
     out_dir: Path,
     *,
     scroll_id: str = "PHerc0814",
+    volume_id: str | None = None,
     segment_index: int = 0,
     uv_window_9um: int = 448,
     crop_size: int = 128,
     overlap: float = 0.25,
     surface_gate_alpha: float = 0.0,
-    tag: str = "round2_flat",
+    tag: str = "round3_flat",
 ) -> dict:
     cat = json.loads(catalog_path.read_text(encoding="utf-8"))
-    sc = next(s for s in cat["scrolls"] if s["scroll_id"] == scroll_id)
-    vols_by_id = {v["volume_id"]: v for v in sc["volumes"]}
-    seg = sc["paired_segments"][segment_index]
+    zarr_level = 0
+    coord_div = 1.0
+    if "sources" in cat:
+        # Zero-drift v3 catalog format
+        matches = [s for s in cat["sources"] if s["scroll_id"] == scroll_id and (volume_id is None or s["volume_id"] == volume_id)]
+        if not matches:
+            raise KeyError(f"No source found for scroll_id={scroll_id}, volume_id={volume_id}")
+        src = matches[0]
+        seg = src["paired_segments"][segment_index]
+        zarr_level = int(src["zarr_level"])
+        coord_div = float(src["coord_div"])
+        ome_zarr_url = src["ome_zarr_url"]
+        pixel_size_um = float(src["effective_pixel_size_um"])
+        tifxyz_url = seg["tifxyz_url"]
+        ink_url = seg["ink_url"]
+    else:
+        sc = next(s for s in cat["scrolls"] if s["scroll_id"] == scroll_id)
+        vols_by_id = {v["volume_id"]: v for v in sc["volumes"]}
+        seg = sc["paired_segments"][segment_index]
+        mapping = next(
+            m for m in seg["tifxyz_mappings"] if 7.5 <= float(vols_by_id[m["target_volume_id"]]["pixel_size_um"]) <= 10.0
+        )
+        vinfo = vols_by_id[mapping["target_volume_id"]]
+        ome_zarr_url = vinfo["ome_zarr_url"]
+        pixel_size_um = float(vinfo["pixel_size_um"])
+        tifxyz_url = mapping["tifxyz_url"]
+        ink_url = seg["vetted_ink_maps"][0]["ink_url"]
 
-    mapping = next(
-        m for m in seg["tifxyz_mappings"] if 7.5 <= float(vols_by_id[m["target_volume_id"]]["pixel_size_um"]) <= 10.0
-    )
-    vinfo = vols_by_id[mapping["target_volume_id"]]
-    ink_info = seg["vetted_ink_maps"][0]
-
-    print(f"Loading held-out {scroll_id}/{seg['segment_id']} tifxyz & reference ink...", flush=True)
-    surface = load_tifxyz(mapping["tifxyz_url"])
-    ink_2d = load_ink_map_2d(ink_info["ink_url"])
+    print(f"Loading held-out {scroll_id}/{seg['segment_id']} (L{zarr_level}, {pixel_size_um:.3f}um) tifxyz & reference ink...", flush=True)
+    surface = load_tifxyz(tifxyz_url)
+    if abs(coord_div - 1.0) > 1e-6:
+        inv = np.float32(1.0 / coord_div)
+        surface.x[surface.valid] *= inv
+        surface.y[surface.valid] *= inv
+        surface.z[surface.valid] *= inv
+    ink_2d = load_ink_map_2d(ink_url)
     H_ink, W_ink = ink_2d.shape
 
     eff_sy = (surface.x.shape[0] - 1) / max(1.0, float(H_ink - 1))
@@ -142,10 +166,11 @@ def evaluate_flattened_segment(
     pred_zarr = out_dir / f"{tag}_{scroll_id}_pred.zarr"
     print(f"Running 3D inference over ROI z=[{z_min},{z_max}) y=[{y_min},{y_max}) x=[{x_min},{x_max})...", flush=True)
     summary = run_volume_inference(
-        input_zarr=vinfo["ome_zarr_url"],
+        input_zarr=ome_zarr_url,
         checkpoint_path=checkpoint_path,
         output_zarr=pred_zarr,
-        pixel_size_um=float(vinfo["pixel_size_um"]),
+        pixel_size_um=pixel_size_um,
+        level=zarr_level,
         crop_size=crop_size,
         overlap=overlap,
         z_range=(z_min, z_max),
@@ -221,6 +246,7 @@ def main() -> int:
     ap.add_argument("--checkpoint", type=Path, required=True)
     ap.add_argument("--out-dir", type=Path, default=Path("outputs"))
     ap.add_argument("--scroll-id", default="PHerc0814")
+    ap.add_argument("--volume-id", default=None)
     ap.add_argument("--segment-index", type=int, default=0)
     ap.add_argument("--uv-window-9um", type=int, default=448)
     ap.add_argument("--crop-size", type=int, default=128)
@@ -233,6 +259,7 @@ def main() -> int:
         checkpoint_path=args.checkpoint,
         out_dir=args.out_dir,
         scroll_id=args.scroll_id,
+        volume_id=args.volume_id,
         segment_index=args.segment_index,
         uv_window_9um=args.uv_window_9um,
         crop_size=args.crop_size,
