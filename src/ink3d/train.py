@@ -23,7 +23,7 @@ from typing import Any
 
 import numpy as np
 import torch
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
 
 from ink3d.compliance import audit_ledger_file, validate_crop_physical_size
 from ink3d.dinovol.loader import normalize_crop_for_dinovol
@@ -182,6 +182,21 @@ class ShardCubeDataset(Dataset):
             if self.rng.random() < 0.4:
                 sigma = float(self.rng.uniform(0.01, 0.05))
                 ct_norm = (ct_norm + self.rng.normal(0.0, sigma, size=ct_norm.shape)).astype(np.float32)
+            # Fast zero-dependency 3D PSF blur / unsharp jitter bridging pooled 9.6um L2 <-> native 8.64/9.36um ESRF physics
+            if self.rng.random() < 0.30:
+                w = float(self.rng.uniform(0.12, 0.28))
+                c = 1.0 - 2.0 * w
+                b = ct_norm.copy()
+                b[1:-1] = c * ct_norm[1:-1] + w * (ct_norm[:-2] + ct_norm[2:])
+                b2 = b.copy()
+                b2[:, 1:-1] = c * b[:, 1:-1] + w * (b[:, :-2] + b[:, 2:])
+                b3 = b2.copy()
+                b3[:, :, 1:-1] = c * b2[:, :, 1:-1] + w * (b2[:, :, :-2] + b2[:, :, 2:])
+                if self.rng.random() < 0.5:
+                    ct_norm = b3.astype(np.float32, copy=False)
+                else:
+                    alpha = float(self.rng.uniform(0.25, 0.65))
+                    ct_norm = np.clip(ct_norm + alpha * (ct_norm - b3), -10.0, 10.0).astype(np.float32)
 
         return {
             "ct": torch.from_numpy(np.ascontiguousarray(ct_norm)).unsqueeze(0),
@@ -251,6 +266,7 @@ def train_model(
     num_workers: int = 2,
     seed: int = 42,
     use_amp: bool = True,
+    scroll_balanced: bool = False,
     device_str: str | None = None,
 ) -> Path:
     """Run full training loop with compliance gate, EMA, cosine LR, and cross-scroll AUC selection."""
@@ -333,9 +349,21 @@ def train_model(
         val_shards, crop_size=crop_size, normalization_scheme=norm_scheme, augment=False, seed=seed + 1
     )
 
-    train_loader = DataLoader(
-        train_ds, batch_size=batch_size, shuffle=True, num_workers=num_workers, pin_memory=(device.type == "cuda")
-    )
+    if scroll_balanced and len(train_shards) > 1:
+        scroll_counts: dict[str, int] = {}
+        for sp in train_shards:
+            sc_key = sp.name.split("_")[0]
+            scroll_counts[sc_key] = scroll_counts.get(sc_key, 0) + 1
+        weights = [1.0 / float(scroll_counts[sp.name.split("_")[0]]) for sp in train_shards]
+        sampler = WeightedRandomSampler(weights=weights, num_samples=len(train_shards), replacement=True)
+        train_loader = DataLoader(
+            train_ds, batch_size=batch_size, sampler=sampler, num_workers=num_workers, pin_memory=(device.type == "cuda")
+        )
+        print(f"Using scroll-balanced sampling across {len(scroll_counts)} scrolls: {scroll_counts}", flush=True)
+    else:
+        train_loader = DataLoader(
+            train_ds, batch_size=batch_size, shuffle=True, num_workers=num_workers, pin_memory=(device.type == "cuda")
+        )
     val_loader = DataLoader(
         val_ds, batch_size=1, shuffle=False, num_workers=num_workers, pin_memory=(device.type == "cuda")
     )
@@ -598,6 +626,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--lr", type=float, default=3e-4)
     ap.add_argument("--num-workers", type=int, default=2)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--scroll-balanced", action="store_true", help="Balance sampling equally across training scrolls")
     ap.add_argument("--no-amp", action="store_true")
     args = ap.parse_args(argv)
 
@@ -622,6 +651,7 @@ def main(argv: list[str] | None = None) -> int:
         num_workers=args.num_workers,
         seed=args.seed,
         use_amp=not args.no_amp,
+        scroll_balanced=args.scroll_balanced,
     )
     return 0
 
