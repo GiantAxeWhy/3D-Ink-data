@@ -305,3 +305,23 @@ def test_label_calibration_and_dinovol_dense_head_3skip_and_4skip() -> None:
         assert out["ink_logits"].shape == (1, 1, 32, 32, 32)
         assert out["surface_logits"].shape == (1, 1, 32, 32, 32)
         (out["ink_logits"].mean() + out["surface_logits"].mean()).backward()
+
+
+def test_infer_tta_modes_1_4_8() -> None:
+    from ink3d.infer import predict_single_crop
+
+    class _EquivariantModel(torch.nn.Module):
+        def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
+            # Pointwise voxel function is strictly equivariant under all 8 Z2^3 reflections
+            return {"ink_logits": x * 0.5, "surface_logits": x * 0.25}
+
+    rng = np.random.default_rng(19)
+    crop = rng.integers(0, 255, size=(16, 16, 16), dtype=np.uint8)
+    m = _EquivariantModel()
+    p1 = predict_single_crop(m, crop, torch.device("cpu"), amp_enabled=False, tta_mode=1, surface_gate_alpha=0.2)
+    p4 = predict_single_crop(m, crop, torch.device("cpu"), amp_enabled=False, tta_mode=4, surface_gate_alpha=0.2)
+    p8 = predict_single_crop(m, crop, torch.device("cpu"), amp_enabled=False, tta_mode=8, surface_gate_alpha=0.2)
+    assert np.allclose(p1, p4, atol=1e-5)
+    assert np.allclose(p1, p8, atol=1e-5)
+    with pytest.raises(ValueError):
+        predict_single_crop(m, crop, torch.device("cpu"), amp_enabled=False, tta_mode=3)

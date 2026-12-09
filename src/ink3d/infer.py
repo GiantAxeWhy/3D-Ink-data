@@ -53,12 +53,15 @@ def load_model_from_checkpoint(
     checkpoint_path: Path,
     device: torch.device,
     use_ema: bool = True,
+    crop_size_override: int | None = None,
 ) -> tuple[torch.nn.Module, dict[str, Any]]:
     ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
     arch = str(ckpt.get("arch", "resunet3d")).strip().lower()
     if arch == "dinovol":
         cfg = DinovolInkConfig.from_dict(ckpt["model_config"])
         cfg.grad_checkpoint = False
+        if crop_size_override is not None:
+            cfg.crop_size = (int(crop_size_override), int(crop_size_override), int(crop_size_override))
         model: torch.nn.Module = DinovolInkUNet3D(cfg)
     else:
         cfg_res = ModelConfig.from_dict(ckpt["model_config"])
@@ -70,6 +73,13 @@ def load_model_from_checkpoint(
     return model, ckpt
 
 
+_TTA_FLIP_SETS: dict[int, list[tuple[int, ...]]] = {
+    1: [()],
+    4: [(), (2,), (3,), (4,)],
+    8: [(), (2,), (3,), (4,), (2, 3), (2, 4), (3, 4), (2, 3, 4)],
+}
+
+
 @torch.no_grad()
 def predict_single_crop(
     model: torch.nn.Module,
@@ -79,6 +89,7 @@ def predict_single_crop(
     normalization_scheme: str = "percentile",
     amp_enabled: bool = True,
     tta_flips: bool = False,
+    tta_mode: int | None = None,
     surface_gate_alpha: float = 0.0,
 ) -> np.ndarray:
     """Predict 3D ink probability for one <= 2.5 mm CT crop using ONLY voxels in that crop."""
@@ -95,9 +106,10 @@ def predict_single_crop(
     )
     amp_dtype = torch.bfloat16 if native_bf16 else torch.float16
 
-    flip_sets: list[tuple[int, ...]] = [()]
-    if tta_flips:
-        flip_sets.extend([(2,), (3,), (4,)])
+    eff_tta = int(tta_mode) if tta_mode is not None else (4 if tta_flips else 1)
+    if eff_tta not in _TTA_FLIP_SETS:
+        raise ValueError(f"tta_mode must be one of {sorted(_TTA_FLIP_SETS)}, got {eff_tta}")
+    flip_sets = _TTA_FLIP_SETS[eff_tta]
 
     acc = None
     for dims in flip_sets:
@@ -131,6 +143,7 @@ def run_volume_inference(
     x_range: tuple[int, int] | None = None,
     level: int = 0,
     tta_flips: bool = False,
+    tta_mode: int | None = None,
     surface_gate_alpha: float = 0.0,
     min_nonzero_fraction: float = 0.005,
     xy_block_size: int = 1024,
@@ -142,8 +155,14 @@ def run_volume_inference(
         raise ValueError(f"overlap must be in [0.0, 0.75), got {overlap}")
 
     device = torch.device(device_str or ("cuda" if torch.cuda.is_available() else "cpu"))
-    model, ckpt = load_model_from_checkpoint(checkpoint_path, device=device, use_ema=use_ema)
+    model, ckpt = load_model_from_checkpoint(
+        checkpoint_path,
+        device=device,
+        use_ema=use_ema,
+        crop_size_override=crop_size,
+    )
     norm_scheme = str(ckpt.get("normalization_scheme", "percentile"))
+    eff_tta = int(tta_mode) if tta_mode is not None else (4 if tta_flips else 1)
 
     eff_crop = int(crop_size or ckpt.get("crop_size", 128))
     phys = validate_crop_physical_size((eff_crop, eff_crop, eff_crop), pixel_size_um)
@@ -262,6 +281,7 @@ def run_volume_inference(
                             device=device,
                             normalization_scheme=norm_scheme,
                             tta_flips=tta_flips,
+                            tta_mode=eff_tta,
                             surface_gate_alpha=surface_gate_alpha,
                         )
                         w_sub = gauss_w[:dz_valid, iy0 - ys : iy1 - ys, ix0 - xs : ix1 - xs]
@@ -299,7 +319,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--y-range", type=int, nargs=2, metavar=("Y0", "Y1"), default=None, help="Optional y-ROI [Y0, Y1)")
     ap.add_argument("--x-range", type=int, nargs=2, metavar=("X0", "X1"), default=None, help="Optional x-ROI [X0, X1)")
     ap.add_argument("--level", type=int, default=0, help="OME-Zarr pyramid level (default 0)")
-    ap.add_argument("--tta", action="store_true", help="Enable crop-local 3D flip test-time augmentation")
+    ap.add_argument("--tta", action="store_true", help="Enable crop-local 4x 3D flip test-time augmentation")
+    ap.add_argument(
+        "--tta-mode",
+        type=int,
+        choices=(1, 4, 8),
+        default=None,
+        help="Crop-local 3D reflection TTA views: 1 (none), 4 (axis flips), or 8 (full Z2^3 flip group)",
+    )
     ap.add_argument("--surface-gate-alpha", type=float, default=0.0, help="Optional crop-local surface gating weight in [0,1]")
     args = ap.parse_args(argv)
 
@@ -315,6 +342,7 @@ def main(argv: list[str] | None = None) -> int:
         x_range=tuple(args.x_range) if args.x_range else None,
         level=args.level,
         tta_flips=args.tta,
+        tta_mode=args.tta_mode,
         surface_gate_alpha=args.surface_gate_alpha,
     )
     print(f"Inference complete: {summary}")
