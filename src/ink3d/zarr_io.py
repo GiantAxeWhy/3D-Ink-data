@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -41,7 +42,7 @@ def normalize_crop_percentile(
     return np.clip(out, 0.0, 1.0).astype(np.float32, copy=False)
 
 
-def open_ome_zarr_array(uri: str | Path, level: int = 0) -> Any:
+def open_ome_zarr_array(uri: str | Path, level: int = 0, max_retries: int = 5) -> Any:
     """Open an OME-Zarr pyramid level from local path, s3://, or https:// URL (Zarr v2 & v3 compatible)."""
     _ensure_ca_bundle()
     import fsspec
@@ -50,30 +51,42 @@ def open_ome_zarr_array(uri: str | Path, level: int = 0) -> Any:
     uri_str = str(uri).rstrip("/")
     zarr_major = int(zarr.__version__.split(".")[0])
 
-    if uri_str.startswith(("s3://", "http://", "https://")):
-        if zarr_major >= 3 and hasattr(zarr.storage, "FsspecStore"):
-            if uri_str.startswith("s3://"):
-                storage_options = {"anon": True}
+    last_exc: Exception | None = None
+    for attempt in range(max(1, max_retries)):
+        try:
+            if uri_str.startswith(("s3://", "http://", "https://")):
+                if zarr_major >= 3 and hasattr(zarr.storage, "FsspecStore"):
+                    if uri_str.startswith("s3://"):
+                        storage_options = {"anon": True}
+                    else:
+                        # Honor HTTP_PROXY / HTTPS_PROXY env vars inside aiohttp
+                        storage_options = {"client_kwargs": {"trust_env": True}}
+                    store = zarr.storage.FsspecStore.from_url(uri_str, storage_options=storage_options)
+                else:
+                    if uri_str.startswith("s3://"):
+                        fs = fsspec.filesystem("s3", anon=True)
+                    else:
+                        fs = fsspec.filesystem("https", client_kwargs={"trust_env": True})
+                    store = fs.get_mapper(uri_str)
             else:
-                # Honor HTTP_PROXY / HTTPS_PROXY env vars inside aiohttp
-                storage_options = {"client_kwargs": {"trust_env": True}}
-            store = zarr.storage.FsspecStore.from_url(uri_str, storage_options=storage_options)
-        else:
-            if uri_str.startswith("s3://"):
-                fs = fsspec.filesystem("s3", anon=True)
-            else:
-                fs = fsspec.filesystem("https", client_kwargs={"trust_env": True})
-            store = fs.get_mapper(uri_str)
-    else:
-        store = uri_str
+                store = uri_str
 
-    root = zarr.open(store, mode="r")
-    if isinstance(root, zarr.Array):
-        return root
-    level_key = str(level)
-    if level_key in root:
-        return root[level_key]
-    raise KeyError(f"OME-Zarr level {level_key!r} not found in {uri_str}; keys={list(root.array_keys())}")
+            root = zarr.open(store, mode="r")
+            if isinstance(root, zarr.Array):
+                return root
+            level_key = str(level)
+            if level_key in root:
+                return root[level_key]
+            raise KeyError(f"OME-Zarr level {level_key!r} not found in {uri_str}; keys={list(root.array_keys())}")
+        except KeyError:
+            raise
+        except Exception as exc:
+            last_exc = exc
+            if attempt + 1 >= max(1, max_retries):
+                break
+            time.sleep(min(2.0 * (2 ** attempt), 15.0))
+    assert last_exc is not None
+    raise last_exc
 
 
 def read_subvolume_padded(
@@ -85,6 +98,7 @@ def read_subvolume_padded(
     x0: int,
     x1: int,
     fill_value: int | float = 0,
+    max_retries: int = 4,
 ) -> np.ndarray:
     """Read a 3D subvolume `[z0:z1, y0:y1, x0:x1]` with zero-padding near volume borders."""
     Z, Y, X = arr.shape[:3]
@@ -97,7 +111,18 @@ def read_subvolume_padded(
 
     if sz0 < sz1 and sy0 < sy1 and sx0 < sx1:
         dz0, dy0, dx0 = sz0 - z0, sy0 - y0, sx0 - x0
-        sub = np.asarray(arr[sz0:sz1, sy0:sy1, sx0:sx1])
+        sub = None
+        last_exc: Exception | None = None
+        for attempt in range(max(1, max_retries)):
+            try:
+                sub = np.asarray(arr[sz0:sz1, sy0:sy1, sx0:sx1])
+                break
+            except Exception as exc:
+                last_exc = exc
+                if attempt + 1 >= max(1, max_retries):
+                    raise
+                time.sleep(min(1.5 * (2 ** attempt), 10.0))
+        assert sub is not None
         out[
             dz0 : dz0 + (sz1 - sz0),
             dy0 : dy0 + (sy1 - sy0),
