@@ -39,7 +39,7 @@ def auto_gpu_profile(requested_crop: int | None = None) -> tuple[int, int, int, 
     else:
         crop = 128
     if crop >= 192:
-        bs, ga = (2, 4) if vram_gb >= 38.0 else (1, 8)
+        bs, ga = (2, 4) if vram_gb >= 60.0 else (1, 8)
     else:
         bs, ga = (4, 2) if vram_gb >= 38.0 else ((2, 4) if vram_gb >= 14.0 else (1, 8))
     return crop, bs, ga, f"{name} ({vram_gb:.1f} GB)"
@@ -127,6 +127,13 @@ def main() -> int:
             scroll_balanced=True,
         )
         evaluate_multiscroll(best_4a, shards_dir, out_dir, args.val_scrolls, tag=f"round4a_c{crop_size}")
+        if args.backup_dir is not None:
+            import shutil
+
+            args.backup_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(best_4a, args.backup_dir / f"round4a_c{crop_size}_best.pt")
+            shutil.copy2(ledger_path, args.backup_dir / ledger_path.name)
+            print(f"Backed up Phase 4A checkpoint & ledger -> {args.backup_dir}", flush=True)
     else:
         best_4a = ckpt_4a / "best.pt"
 
