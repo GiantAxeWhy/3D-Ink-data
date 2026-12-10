@@ -49,6 +49,9 @@ class Ink3DMultiTaskLoss(nn.Module):
         ink_dice_weight: float = 1.0,
         pos_weight: float = 2.0,
         focal_gamma: float = 1.0,
+        tversky_alpha: float = 0.50,
+        tversky_beta: float = 0.50,
+        edge_grad_weight: float = 0.0,
         calibrate_targets: bool = True,
         low_floor: float = 0.28,
         high_ceil: float = 0.62,
@@ -62,6 +65,9 @@ class Ink3DMultiTaskLoss(nn.Module):
         self.ink_dice_weight = ink_dice_weight
         self.pos_weight = pos_weight
         self.focal_gamma = focal_gamma
+        self.tversky_alpha = tversky_alpha
+        self.tversky_beta = tversky_beta
+        self.edge_grad_weight = edge_grad_weight
         self.calibrate_targets = calibrate_targets
         self.low_floor = low_floor
         self.high_ceil = high_ceil
@@ -106,16 +112,41 @@ class Ink3DMultiTaskLoss(nn.Module):
             bce_raw = bce_raw * (0.25 + 0.75 * focal_w)
         ink_bce = (bce_raw * eff_mask).sum() / eff_sum
 
-        # Soft Dice over calibrated clean on-sheet targets
-        inter = (probs * target * eff_mask).sum()
-        denom = ((probs + target) * eff_mask).sum()
-        ink_dice = 1.0 - (2.0 * inter + 1.0) / (denom + 1.0)
+        # Soft Tversky / Dice over calibrated clean on-sheet targets
+        # (alpha=beta=0.50 reduces identically to Soft-Dice; alpha>beta penalizes intra-letter FPs harder)
+        tp = (probs * target * eff_mask).sum()
+        fp = (probs * (1.0 - target) * eff_mask).sum()
+        fn = ((1.0 - probs) * target * eff_mask).sum()
+        ink_dice = 1.0 - (tp + 1.0) / (tp + self.tversky_alpha * fp + self.tversky_beta * fn + 1.0)
 
         total = self.ink_bce_weight * ink_bce + self.ink_dice_weight * ink_dice
         metrics: dict[str, float] = {
             "ink_bce": float(ink_bce.detach().item()),
             "ink_dice": float(ink_dice.detach().item()),
         }
+
+        # 3D masked spatial gradient loss (penalizes blobby stroke transitions & sharpens letter edges)
+        if self.edge_grad_weight > 0.0:
+            dz_m = eff_mask[:, :, 1:, :, :] * eff_mask[:, :, :-1, :, :]
+            dy_m = eff_mask[:, :, :, 1:, :] * eff_mask[:, :, :, :-1, :]
+            dx_m = eff_mask[:, :, :, :, 1:] * eff_mask[:, :, :, :, :-1]
+            dz_err = torch.abs(
+                (probs[:, :, 1:, :, :] - probs[:, :, :-1, :, :])
+                - (target[:, :, 1:, :, :] - target[:, :, :-1, :, :])
+            )
+            dy_err = torch.abs(
+                (probs[:, :, :, 1:, :] - probs[:, :, :, :-1, :])
+                - (target[:, :, :, 1:, :] - target[:, :, :, :-1, :])
+            )
+            dx_err = torch.abs(
+                (probs[:, :, :, :, 1:] - probs[:, :, :, :, :-1])
+                - (target[:, :, :, :, 1:] - target[:, :, :, :, :-1])
+            )
+            edge_num = (dz_err * dz_m).sum() + (dy_err * dy_m).sum() + (dx_err * dx_m).sum()
+            edge_den = (dz_m.sum() + dy_m.sum() + dx_m.sum()).clamp_min(1.0)
+            edge_loss = edge_num / edge_den
+            total = total + self.edge_grad_weight * edge_loss
+            metrics["edge_grad"] = float(edge_loss.detach().item())
 
         # Anti-bleeding penalty on adjacent off-sheet guard band (target == 0)
         if offsheet_neg_mask is not None and self.offsheet_bleed_weight > 0:

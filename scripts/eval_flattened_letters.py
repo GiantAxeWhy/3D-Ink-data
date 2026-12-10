@@ -71,6 +71,7 @@ def evaluate_flattened_segment(
     uv_window_9um: int = 448,
     crop_size: int = 128,
     overlap: float = 0.25,
+    tta_mode: int = 1,
     surface_gate_alpha: float = 0.0,
     tag: str = "round3_flat",
 ) -> dict:
@@ -177,6 +178,7 @@ def evaluate_flattened_segment(
         z_range=(z_min, z_max),
         y_range=(y_min, y_max),
         x_range=(x_min, x_max),
+        tta_mode=tta_mode,
         surface_gate_alpha=surface_gate_alpha,
     )
 
@@ -251,6 +253,8 @@ def main() -> int:
     ap.add_argument("--segment-index", type=int, default=0)
     ap.add_argument("--uv-window-9um", type=int, default=448)
     ap.add_argument("--crop-size", type=int, default=128)
+    ap.add_argument("--overlap", type=float, default=0.25)
+    ap.add_argument("--tta-mode", type=int, choices=(1, 4, 8), default=1)
     ap.add_argument("--surface-gate-alpha", type=float, default=0.0)
     ap.add_argument("--tag", default="round2_flat")
     args = ap.parse_args()
@@ -264,6 +268,8 @@ def main() -> int:
         segment_index=args.segment_index,
         uv_window_9um=args.uv_window_9um,
         crop_size=args.crop_size,
+        overlap=args.overlap,
+        tta_mode=args.tta_mode,
         surface_gate_alpha=args.surface_gate_alpha,
         tag=args.tag,
     )

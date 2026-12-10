@@ -267,6 +267,8 @@ def train_model(
     seed: int = 42,
     use_amp: bool = True,
     scroll_balanced: bool = False,
+    reset_optimizer: bool = False,
+    loss_kwargs: dict[str, Any] | None = None,
     device_str: str | None = None,
 ) -> Path:
     """Run full training loop with compliance gate, EMA, cosine LR, and cross-scroll AUC selection."""
@@ -368,7 +370,7 @@ def train_model(
         val_ds, batch_size=1, shuffle=False, num_workers=num_workers, pin_memory=(device.type == "cuda")
     )
 
-    criterion = Ink3DMultiTaskLoss()
+    criterion = Ink3DMultiTaskLoss(**(loss_kwargs or {}))
 
     # Differential LR for unfrozen DINOVOL backbone vs pretrained PointDenseHead vs decoder
     if arch == "dinovol":
@@ -401,33 +403,60 @@ def train_model(
 
     out_dir.mkdir(parents=True, exist_ok=True)
     best_val_auc = -1.0
+    best_sharp_score = -1e9
     best_path = out_dir / "best.pt"
+    best_sharp_path = out_dir / "best_sharp.pt"
     history: list[dict[str, Any]] = []
     global_step = 0
     start_epoch = 1
 
     if resume_path is not None and resume_path.exists():
         ckpt = torch.load(resume_path, map_location="cpu", weights_only=False)
-        model.load_state_dict(ckpt["model"])
-        if "ema_model" in ckpt:
+        if reset_optimizer and "ema_model" in ckpt:
+            # Warm-start a brand-new round cleanly from the previous champion's EMA weights
+            model.load_state_dict(ckpt["ema_model"])
             ema_model.load_state_dict(ckpt["ema_model"])
-        # Load optimizer/scheduler only when param-group counts match (allows Phase 2A -> 2B unfreeze!)
-        if "optimizer" in ckpt and len(ckpt["optimizer"].get("param_groups", [])) == len(optimizer.param_groups):
-            try:
-                optimizer.load_state_dict(ckpt["optimizer"])
-                if "scheduler" in ckpt:
-                    scheduler.load_state_dict(ckpt["scheduler"])
-                start_epoch = int(ckpt.get("epoch", 0)) + 1
-                global_step = int(ckpt.get("global_step", 0))
-            except Exception as exc:
-                print(f"Starting fresh optimizer from resumed weights ({exc})", flush=True)
+            print(f"Warm-started from EMA weights of {resume_path} with fresh optimizer/schedule.", flush=True)
         else:
-            print("Loaded weights from previous phase; starting fresh optimizer/schedule for new trainable groups.", flush=True)
-        best_val_auc = float(ckpt.get("val_roc_auc", -1.0)) if start_epoch > 1 else -1.0
+            model.load_state_dict(ckpt["model"])
+            if "ema_model" in ckpt:
+                ema_model.load_state_dict(ckpt["ema_model"])
+            # Load optimizer/scheduler only when param-group counts match (allows Phase 2A -> 2B unfreeze!)
+            if (
+                not reset_optimizer
+                and "optimizer" in ckpt
+                and len(ckpt["optimizer"].get("param_groups", [])) == len(optimizer.param_groups)
+            ):
+                try:
+                    optimizer.load_state_dict(ckpt["optimizer"])
+                    if "scheduler" in ckpt:
+                        scheduler.load_state_dict(ckpt["scheduler"])
+                    start_epoch = int(ckpt.get("epoch", 0)) + 1
+                    global_step = int(ckpt.get("global_step", 0))
+                except Exception as exc:
+                    print(f"Starting fresh optimizer from resumed weights ({exc})", flush=True)
+            else:
+                print("Loaded weights from previous phase; starting fresh optimizer/schedule for new trainable groups.", flush=True)
         hist_file = out_dir / "train_history.json"
         if hist_file.exists() and start_epoch > 1:
             history = json.loads(hist_file.read_text(encoding="utf-8"))
-        print(f"Resumed from {resume_path} at epoch {start_epoch} (best_val_auc={best_val_auc:.4f})", flush=True)
+        if start_epoch > 1:
+            best_val_auc = max(
+                [float(ckpt.get("val_roc_auc", -1.0))]
+                + [float(h.get("val_roc_auc", -1.0)) for h in history]
+            )
+            best_sharp_score = max(
+                [float(ckpt.get("val_sharp_score", -1e9))]
+                + [float(h.get("val_sharp_score", -1e9)) for h in history]
+            )
+        else:
+            best_val_auc = -1.0
+            best_sharp_score = -1e9
+        print(
+            f"Resumed from {resume_path} at epoch {start_epoch} "
+            f"(best_val_auc={best_val_auc:.4f}, best_sharp={best_sharp_score:.4f})",
+            flush=True,
+        )
 
     for epoch in range(start_epoch, epochs + 1):
         model.train()
@@ -554,6 +583,8 @@ def train_model(
         avg_val = val_loss_sum / max(1, len(val_loader))
         cur_lr = scheduler.get_last_lr()[0]
 
+        sharp_score = float(val_auc + 0.15 * val_surf_dice - 0.10 * val_off_bleed)
+
         rec = {
             "epoch": epoch,
             "train_loss": round(avg_train, 5),
@@ -566,6 +597,7 @@ def train_model(
             "val_best_thr": round(val_thr, 2),
             "val_surf_dice": round(val_surf_dice, 5),
             "val_off_bleed": round(val_off_bleed, 5),
+            "val_sharp_score": round(sharp_score, 5),
             "lr": cur_lr,
         }
         history.append(rec)
@@ -573,7 +605,7 @@ def train_model(
         print(
             f"Epoch {epoch:03d}/{epochs:03d} | train={avg_train:.4f} | val={avg_val:.4f} | "
             f"AUC={val_auc:.4f} ({sc_str}) | AP={val_ap:.4f} | F1={val_f1:.4f}@{val_thr:.2f} | "
-            f"surfDice={val_surf_dice:.4f} | bleed={val_off_bleed:.3f} | lr={cur_lr:.2e}",
+            f"surfDice={val_surf_dice:.4f} | bleed={val_off_bleed:.3f} | sharp={sharp_score:.4f} | lr={cur_lr:.2e}",
             flush=True,
         )
 
@@ -594,14 +626,23 @@ def train_model(
             "val_best_f1": val_f1,
             "val_best_thr": val_thr,
             "val_surf_dice": val_surf_dice,
+            "val_off_bleed": val_off_bleed,
+            "val_sharp_score": sharp_score,
         }
         torch.save(ckpt_payload, out_dir / "latest.pt")
         (out_dir / "train_history.json").write_text(json.dumps(history, indent=2) + "\n", encoding="utf-8")
         if val_auc >= best_val_auc:
             best_val_auc = val_auc
             torch.save(ckpt_payload, best_path)
+        if sharp_score >= best_sharp_score:
+            best_sharp_score = sharp_score
+            torch.save(ckpt_payload, best_sharp_path)
 
-    print(f"Training complete. Best EMA val_roc_auc={best_val_auc:.4f} saved to {best_path}", flush=True)
+    print(
+        f"Training complete. Best EMA val_roc_auc={best_val_auc:.4f} ({best_path}) | "
+        f"Best sharp_score={best_sharp_score:.4f} ({best_sharp_path})",
+        flush=True,
+    )
     return best_path
 
 

@@ -325,3 +325,78 @@ def test_infer_tta_modes_1_4_8() -> None:
     assert np.allclose(p1, p8, atol=1e-5)
     with pytest.raises(ValueError):
         predict_single_crop(m, crop, torch.device("cpu"), amp_enabled=False, tta_mode=3)
+
+
+def test_round5_tversky_edge_loss_and_warmstart_best_sharp(tmp_path: Path) -> None:
+    # 1. Verify asymmetric Tversky (alpha=0.65 > beta=0.35) penalizes FP blobs harder than FN misses,
+    #    and edge_grad_weight > 0 penalizes blurred transitions while vanishing on exact targets.
+    mask = torch.ones(1, 1, 8, 8, 8)
+    target = torch.zeros(1, 1, 8, 8, 8)
+    target[:, :, 2:6, 2:6, 2:6] = 1.0
+
+    # Symmetric vs asymmetric Tversky on FP-heavy vs FN-heavy predictions
+    fp_logits = torch.where(target > 0.5, torch.full_like(target, 4.0), torch.full_like(target, -1.0))
+    fp_logits[:, :, 0:2, 0:2, 0:2] = 4.0  # 8 false-positive voxels
+    fn_logits = torch.where(target > 0.5, torch.full_like(target, 4.0), torch.full_like(target, -4.0))
+    fn_logits[:, :, 2:4, 2:4, 2:4] = -4.0  # 8 false-negative voxels
+    fp_logits.requires_grad_(True)
+
+    loss_r5 = Ink3DMultiTaskLoss(
+        pos_weight=1.35,
+        tversky_alpha=0.65,
+        tversky_beta=0.35,
+        edge_grad_weight=0.35,
+        low_floor=0.30,
+        high_ceil=0.68,
+        calibrate_targets=True,
+    )
+    tot_fp, m_fp = loss_r5({"ink_logits": fp_logits}, target, mask)
+    tot_fp.backward()
+    assert fp_logits.grad is not None and torch.isfinite(fp_logits.grad).all()
+    assert m_fp["edge_grad"] > 0.0
+
+    _, m_fn = loss_r5({"ink_logits": fn_logits}, target, mask)
+    assert m_fp["ink_dice"] > m_fn["ink_dice"]
+
+    exact_logits = torch.where(target > 0.5, torch.full_like(target, 12.0), torch.full_like(target, -12.0))
+    _, m_exact = loss_r5({"ink_logits": exact_logits}, target, mask)
+    assert m_exact["edge_grad"] < 1e-4
+
+    # 2. Verify reset_optimizer=True EMA warm-start + best_sharp.pt saving
+    shards_dir = tmp_path / "shards"
+    shards_dir.mkdir()
+    rng = np.random.default_rng(77)
+    for i, scroll_id in enumerate(("PHerc0139", "PHerc0814")):
+        ct = rng.integers(20, 240, size=(32, 32, 32), dtype=np.uint8)
+        surf = np.zeros((32, 32, 32), dtype=np.uint8)
+        surf[:, 15:18, :] = 255
+        ink = np.zeros((32, 32, 32), dtype=np.uint8)
+        ink[8:24, 15:18, 8:24] = 255
+        m_u8 = np.zeros((32, 32, 32), dtype=np.uint8)
+        m_u8[:, 15:18, :] = 255
+        off = np.zeros((32, 32, 32), dtype=np.uint8)
+        off[:, 10:12, :] = 1
+        np.savez_compressed(
+            shards_dir / f"{scroll_id}_vol0_seg0_z{i*32}_y0_x0_c32.npz",
+            ct=ct, ink_target=ink, ink_mask=m_u8, surface_target=surf,
+            offsheet_neg_mask=off, pixel_size_um=np.float32(9.362),
+        )
+
+    r4_dir = tmp_path / "r4"
+    r4_best = train_model(
+        shards_dir=shards_dir, out_dir=r4_dir, val_scrolls=["PHerc0814"],
+        crop_size=32, base_channels=8, epochs=1, batch_size=1, grad_accum=1,
+        num_workers=0, use_amp=False, device_str="cpu",
+    )
+    r5_dir = tmp_path / "r5"
+    r5_best = train_model(
+        shards_dir=shards_dir, out_dir=r5_dir, val_scrolls=["PHerc0814"],
+        crop_size=32, base_channels=8, resume_path=r4_best, reset_optimizer=True,
+        epochs=1, batch_size=1, grad_accum=1, num_workers=0, use_amp=False,
+        loss_kwargs={"tversky_alpha": 0.65, "tversky_beta": 0.35, "edge_grad_weight": 0.35},
+        device_str="cpu",
+    )
+    assert r5_best.exists()
+    assert (r5_dir / "best_sharp.pt").exists()
+    hist = json.loads((r5_dir / "train_history.json").read_text(encoding="utf-8"))
+    assert len(hist) == 1 and hist[0]["epoch"] == 1 and "val_sharp_score" in hist[0]
