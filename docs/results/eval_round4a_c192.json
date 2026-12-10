@@ -1,0 +1,35 @@
+{
+  "tag": "round4a_c192",
+  "checkpoint": "/content/3D-Ink-data/checkpoints/dinovol640k_r4_c192_phase4a/best.pt",
+  "epoch": 7,
+  "macro_roc_auc": 0.6215,
+  "macro_pr_auc": 0.1785,
+  "per_scroll": {
+    "PHerc0009B": {
+      "num_cubes": 96,
+      "roc_auc": 0.6439,
+      "pr_auc": 0.1577,
+      "best_thr": 0.4,
+      "best_f1": 0.2379,
+      "surface_3d_dice": 0.3923,
+      "mean_prob_onsheet_ink": 0.3197,
+      "mean_prob_onsheet_noink": 0.2059,
+      "mean_prob_offsheet_guard": 0.2037,
+      "mean_prob_air": 0.1198,
+      "sheet_contrast_ratio": 1.57
+    },
+    "PHerc0814": {
+      "num_cubes": 96,
+      "roc_auc": 0.599,
+      "pr_auc": 0.1994,
+      "best_thr": 0.2,
+      "best_f1": 0.2699,
+      "surface_3d_dice": 0.409,
+      "mean_prob_onsheet_ink": 0.2815,
+      "mean_prob_onsheet_noink": 0.2175,
+      "mean_prob_offsheet_guard": 0.2037,
+      "mean_prob_air": 0.0177,
+      "sheet_contrast_ratio": 1.38
+    }
+  }
+}
