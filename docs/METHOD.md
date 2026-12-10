@@ -68,12 +68,14 @@ Because masked synchrotron CT crops contain 35–60% zero-valued exterior air, u
 | **Round 1** (`InkSurfaceResUNet3D`) | `128³` FP16 | 596 cross-scan | `0.5233` | — | `0.5233` | `0.0827` | `0.380` |
 | **Round 2A** (`DINOVOL-305k` frozen) | `128³` FP16 | 596 cross-scan | `0.5454` | — | `0.5454` | `0.1706` | `0.271` |
 | **Round 3A** (`DINOVOL-640k` + `PointDenseHead` frozen) | `128³` FP16 | 1,232 zero-drift (8 scrolls) | `0.5573` | `0.5799` | `0.5686` | `0.4920` | `0.158` |
-| **Round 3B** (Fine-tune `PointDenseHead` + 4 ViT blks, EMA) | `128³` FP16 | 1,232 zero-drift (8 scrolls) | **`0.5728`** | **`0.5916`** | **`0.5822`** | **`0.5234`** | **`0.118`** |
-| **Round 4A/4B** (`192³` native + scroll-balanced + 3D PSF aug) | `192³` BF16 | ~960 zero-drift `192³` (8 scrolls) | *(training on L4)* | *(training on L4)* | *(pending)* | *(pending)* | *(pending)* |
+| **Round 3B** (Fine-tune `PointDenseHead` + 4 ViT blks, EMA) | `128³` FP16 | 1,232 zero-drift (8 scrolls) | `0.5728` | `0.5916` | `0.5822` | **`0.5234`** | **`0.118`** |
+| **Round 4A** (`192³` native + scroll-balanced + 3D PSF, frozen) | `192³` BF16 | **916 zero-drift `192³` (8 scrolls)** | `0.5990` | **`0.6439`** | **`0.6215`** | `0.4090` | `0.204` |
+| **Round 4B** (`192³` fine-tune `PointDenseHead` + 6 ViT blks, EMA) | `192³` BF16 | **916 zero-drift `192³` (8 scrolls)** | **`0.5980`** *(ep 15: **`0.6010`**)* | `0.6358` | **`0.6169`** | `0.4807` *(ep 16: `0.5195`)* | `0.155` *(ep 16: `0.135`)* |
 
-**Wide-Field (~5 mm × 5 mm, 72 overlapping `128³` tiles) Pure-3D Flattened Evaluation (Round 3B):**
-- Unseen `PHerc0009B / 20250919125302`: Flattened **ROC-AUC = `0.7350`**, PR-AUC = `0.4711`, F1 = `0.5230`, recto/±4.5-vox contrast = **`1.57×`**.
-- Unseen `PHerc0814 / 20250929040153`: Flattened **ROC-AUC = `0.6282`**, PR-AUC = `0.6189`, F1 = `0.6791`, contrast = **`1.65×`**.
+**Wide-Field (`~5 mm × 5 mm`) Pure-3D Flattened Evaluation (Round 4B `192³` vs Round 3B `128³`):**
+- Unseen `PHerc0009B / 20250919125302`: Flattened **ROC-AUC = `0.8116`** *(up from `0.7350`, +7.66 pts)*, **PR-AUC = `0.5553`** *(up from `0.4711`)*, **F1 = `0.5823`**, recto/±4.5-vox sheet contrast = **`1.93×`** *(up from `1.57×`)*.
+- Unseen `PHerc0814 / 20250929040153`: Flattened **ROC-AUC = `0.6893`** *(up from `0.6282`, +6.11 pts)*, **PR-AUC = `0.6908`** *(up from `0.6189`)*, **F1 = `0.6955`**, contrast = **`1.66×`**.
+- **Inference-Only Grand Prize Reserved Top-Third Verification (`PHerc0125` 9.362 µm, `PHerc0211` 9.362 µm, `PHerc0800` 8.640 µm):** Calibrated single-sheet locking across both `9.362 µm` and `8.640 µm` scans (`ink_mean = 0.164–0.170`, `p99 = 0.694–0.706`, `frac>=0.50 = 5.1%–6.0%`, zero air bleed; see `docs/assets/gp_preview_round4b_c192_*.png`).
 
 ---
 

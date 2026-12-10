@@ -2,7 +2,7 @@
 
 Zero-leakage volumetric dataset builder, audited coordinate ledgers, **Hybrid DINOVOL-640k v3 + Pretrained `PointDenseHead` 3D FPN-UNet**, and rule-compliant whole-volume / z-ROI 3D inference pipeline for the **Vesuvius Challenge · 3D Ink Detection Prize** (deadline: **2027-01-10 23:59 PT**).
 
-> **Zero-Leakage Guarantee:** Every training cube is streamed strictly from **8 non-Grand-Prize scrolls** (`PHercParis4`, `PHerc1667`, `PHerc0139`, `PHerc0500P2`, `PHerc0172`, `PHerc0841`, plus held-out validation scrolls `PHerc0009B` and `PHerc0814`) and programmatically audited via `ink3d-audit` against `manifests/reserved_regions.json` (0 violations across all 1,232 zero-drift cubes and 596 baseline cubes).
+> **Zero-Leakage Guarantee:** Every training cube is streamed strictly from **8 non-Grand-Prize scrolls** (`PHercParis4`, `PHerc1667`, `PHerc0139`, `PHerc0500P2`, `PHerc0172`, `PHerc0841`, plus held-out validation scrolls `PHerc0009B` and `PHerc0814`) and programmatically audited via `ink3d-audit` against `manifests/reserved_regions.json` (**0 violations** across all **916 native `192³` cubes**, 1,232 `128³` zero-drift cubes, and 596 baseline cubes).
 
 ---
 
@@ -42,36 +42,45 @@ Cross-scan `tifxyz` registration between 2.4 µm and separate 8.6–9.4 µm scan
 
 ## 3. Experimental Progression (Strictly Unseen Held-Out Scrolls)
 
-All evaluations below were run strictly on completely unseen held-out scrolls (`PHerc0814` and `PHerc0009B`, **240 zero-drift cubes** in Round 3; results archived in `docs/results/`):
+All evaluations below were run strictly on completely unseen held-out scrolls (`PHerc0814` and `PHerc0009B`; **192 native `192³` cubes** in Round 4, **240 `128³` cubes** in Round 3; results archived in `docs/results/`):
 
-| Round & Architecture | Dataset | Unseen `PHerc0814` AUC | Unseen `PHerc0009B` AUC | Macro AUC | 3D Recto `surfDice` | Off-Sheet `bleed` ↓ |
+| Round & Architecture | Crop & Dataset | Unseen `PHerc0814` AUC | Unseen `PHerc0009B` AUC | Macro AUC | 3D Recto `surfDice` | Off-Sheet `bleed` ↓ |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| **Round 1**: `InkSurfaceResUNet3D` (scratch, 80 ep) | 596 cross-scan cubes | `0.5233` | — | `0.5233` | `0.0827` | `0.380` |
-| **Round 2A**: `DINOVOL-305k` frozen + UNet (30 ep) | 596 cross-scan cubes | `0.5454` | — | `0.5454` | `0.1706` | `0.271` |
-| **Round 3A**: `DINOVOL-640k v3` + `PointDenseHead` frozen (15 ep) | **1,232 zero-drift (8 scrolls)** | `0.5573` | `0.5799` | `0.5686` | `0.4920` | `0.158` |
-| **Round 3B**: Fine-tune `PointDenseHead` + 4 ViT blks (20 ep, EMA) | **1,232 zero-drift (8 scrolls)** | **`0.5728`** *(ep 19: `0.5778`)* | **`0.5916`** *(ep 5: `0.5941`)* | **`0.5822`** | **`0.5234`** | **`0.118`** |
+| **Round 1**: `InkSurfaceResUNet3D` (scratch, 80 ep) | `128³` · 596 cross-scan | `0.5233` | — | `0.5233` | `0.0827` | `0.380` |
+| **Round 2A**: `DINOVOL-305k` frozen + UNet (30 ep) | `128³` · 596 cross-scan | `0.5454` | — | `0.5454` | `0.1706` | `0.271` |
+| **Round 3A**: `DINOVOL-640k v3` + `PointDenseHead` frozen | `128³` · 1,232 zero-drift | `0.5573` | `0.5799` | `0.5686` | `0.4920` | `0.158` |
+| **Round 3B**: Fine-tune `PointDenseHead` + 4 ViT blks (EMA) | `128³` · 1,232 zero-drift | `0.5728` *(ep 19: `0.5778`)* | `0.5916` *(ep 5: `0.5941`)* | `0.5822` | **`0.5234`** | **`0.118`** |
+| **Round 4A**: Native `192³` BF16 + scroll-balanced + 3D PSF (frozen) | **`192³` · 916 zero-drift** | `0.5990` | **`0.6439`** | **`0.6215`** | `0.4090` | `0.204` |
+| **Round 4B**: Native `192³` Fine-tune `PointDenseHead` + 6 ViT blks (EMA) | **`192³` · 916 zero-drift** | **`0.5980`** *(ep 15: **`0.6010`**)* | `0.6358` | **`0.6169`** | `0.4807` *(ep 16: `0.5195`)* | `0.155` *(ep 16: `0.135`)* |
 
-### Per-Volume Breakdown & Wide-Field (`~5 mm × 5 mm`) Pure-3D Flattened Surface Evaluation (Round 3B `best.pt`)
+### Wide-Field (`~5 mm × 5 mm`) Pure-3D Flattened Surface Evaluation (Round 3B `128³` vs Round 4 `192³`)
 
-| Unseen Held-Out Volume / Segment | Resolution | Cube 4×-TTA ROC-AUC | Flattened 3D→2D ROC-AUC | Flattened PR-AUC / F1 | Sheet Contrast (Recto / ±4.5 vox) |
+| Model Checkpoint | Unseen Scroll / Segment | Flattened ROC-AUC | Flattened PR-AUC | Flattened F1 | Sheet Contrast (Recto / ±4.5 vox) |
 | :--- | :--- | ---: | ---: | ---: | ---: |
-| `PHerc0009B` (`20250820154339` L2, 75 cubes) | 9.604 µm | `0.6169` *(gated)* | — | — | **`1.84×`** |
-| `PHerc0814` (`20260309142202` L2, 75 cubes) | 9.596 µm | `0.5837` *(AP `0.237`)* | — | — | **`1.49×`** |
-| `PHerc0814` (`20250804134230` L0 native, 45 cubes) | 9.362 µm | `0.5663` *(gated)* | — | — | **`1.68×`** |
-| `PHerc0009B` / `20250919125302` *(wide 5 mm ROI, 72 tiles)* | 9.604 µm | `0.6871` | **`0.7350`** | `0.4711` / `0.5230` | **`1.57×`** |
-| `PHerc0814` / `20250929040153` *(wide 5 mm ROI, 72 tiles)* | 9.596 µm | `0.6770` | **`0.6282`** | `0.6189` / `0.6791` | **`1.65×`** |
+| Round 3B (`128³`) | `PHerc0009B` / `20250919125302` | `0.7350` | `0.4711` | `0.5230` | `1.57×` |
+| Round 4A (`192³` frozen) | `PHerc0009B` / `20250919125302` | `0.8086` | `0.5218` | `0.5913` | `1.69×` |
+| **Round 4B (`192³` fine-tune — Champion)** | **`PHerc0009B` / `20250919125302`** | **`0.8116`** *(+7.66 pts)* | **`0.5553`** *(+8.42 pts)* | **`0.5823`** | **`1.93×`** |
+| Round 3B (`128³`) | `PHerc0814` / `20250929040153` | `0.6282` | `0.6189` | `0.6791` | `1.65×` |
+| Round 4A (`192³` frozen) | `PHerc0814` / `20250929040153` | `0.6921` | `0.6973` | `0.6891` | `1.48×` |
+| **Round 4B (`192³` fine-tune — Champion)** | **`PHerc0814` / `20250929040153`** | **`0.6893`** *(+6.11 pts)* | **`0.6908`** *(+7.19 pts)* | **`0.6955`** | **`1.66×`** |
 
-### Visual Verification on Completely Unseen Scrolls
+### Visual Verification on Strictly Unseen Scrolls & Official Grand Prize Reserved Top-Thirds (Inference-ONLY)
 
-**1. 3D Cross-Sectional Multi-Sheet Localization & Ink Prediction (`PHerc0009B` & `PHerc0814`)**
+**1. Round 4B Native `192³` Pure-3D Tiled Inference Flattened onto Curved Recto (`±1.5 vox`) vs Off-Sheet (`±4.5 vox`)**
 
-![Round 3B 3D Slices PHerc0009B](docs/assets/eval_round3b_PHerc0009B_3d.png)
-![Round 3B 3D Slices PHerc0814](docs/assets/eval_round3b_PHerc0814_3d.png)
+![Round 4B 192^3 Wide Flattened PHerc0009B](docs/assets/eval_round4b_c192_PHerc0009B_flattened.png)
+![Round 4B 192^3 Wide Flattened PHerc0814](docs/assets/eval_round4b_c192_PHerc0814_flattened.png)
 
-**2. Pure-3D Tiled Inference Sampled onto Flattened Curved Recto (`±1.5 vox`) vs Off-Sheet (`±4.5 vox`)**
+**2. Strictly INFERENCE-ONLY Qualitative Previews on Official 2027 Grand Prize Reserved Top-Thirds** *(never used in training or tuning; zero segmentation/mesh input; identical unchanged `round4b_c192_best.pt` weights applied across `9.362 µm` & `8.640 µm` scans)*
 
-![Round 3B Wide Flattened PHerc0009B](docs/assets/eval_round3b_PHerc0009B_flattened.png)
-![Round 3B Wide Flattened PHerc0814](docs/assets/eval_round3b_PHerc0814_flattened.png)
+![GP Reserved Preview PHerc0125](docs/assets/gp_preview_round4b_c192_PHerc0125.png)
+![GP Reserved Preview PHerc0211](docs/assets/gp_preview_round4b_c192_PHerc0211.png)
+![GP Reserved Preview PHerc0800](docs/assets/gp_preview_round4b_c192_PHerc0800.png)
+
+**3. Native `192³` 3D Cross-Sectional Multi-Sheet Localization (`PHerc0009B` & `PHerc0814`)**
+
+![Round 4A 192^3 3D Slices PHerc0009B](docs/assets/eval_round4a_c192_PHerc0009B_3d.png)
+![Round 4A 192^3 3D Slices PHerc0814](docs/assets/eval_round4a_c192_PHerc0814_3d.png)
 
 ---
 

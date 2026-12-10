@@ -1,0 +1,23 @@
+{
+  "tag": "round4a_c192_0814",
+  "scroll_id": "PHerc0814",
+  "segment_id": "20250929040153",
+  "roi_zyx_start": [
+    3217,
+    2819,
+    3832
+  ],
+  "roi_shape_zyx": [
+    557,
+    550,
+    190
+  ],
+  "flattened_roc_auc": 0.6921,
+  "flattened_pr_auc": 0.6973,
+  "flattened_best_f1": 0.6891,
+  "flattened_best_thr": 0.1,
+  "recto_pos_mean_prob": 0.2669,
+  "recto_neg_mean_prob": 0.1707,
+  "offsheet_4p5vox_mean_prob": 0.1809,
+  "sheet_contrast_ratio": 1.48
+}
