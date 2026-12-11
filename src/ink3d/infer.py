@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 import numpy as np
 import torch
@@ -130,11 +130,54 @@ def predict_single_crop(
     return np.clip(mean_prob, 0.0, 1.0).astype(np.float32)
 
 
+@torch.no_grad()
+def predict_single_crop_ensemble(
+    models_and_norms: Sequence[tuple[torch.nn.Module, str]],
+    ct_crop: np.ndarray,
+    device: torch.device,
+    *,
+    weights: Sequence[float] | None = None,
+    amp_enabled: bool = True,
+    tta_flips: bool = False,
+    tta_mode: int | None = None,
+    surface_gate_alpha: float = 0.0,
+) -> np.ndarray:
+    """Predict fixed-weight multi-backbone 3D ink probability strictly inside one <= 2.5 mm crop."""
+    if not models_and_norms:
+        raise ValueError("models_and_norms must be non-empty")
+    if weights is None:
+        w = [1.0 / len(models_and_norms)] * len(models_and_norms)
+    else:
+        if len(weights) != len(models_and_norms):
+            raise ValueError(f"weights length ({len(weights)}) != models length ({len(models_and_norms)})")
+        if any(v <= 0.0 for v in weights):
+            raise ValueError(f"All ensemble weights must be > 0, got {weights}")
+        tot = float(sum(weights))
+        w = [float(v) / tot for v in weights]
+
+    blended: np.ndarray | None = None
+    for (model, norm_scheme), wi in zip(models_and_norms, w):
+        pred = predict_single_crop(
+            model,
+            ct_crop,
+            device=device,
+            normalization_scheme=norm_scheme,
+            amp_enabled=amp_enabled,
+            tta_flips=tta_flips,
+            tta_mode=tta_mode,
+            surface_gate_alpha=surface_gate_alpha,
+        )
+        blended = (pred * wi) if blended is None else (blended + pred * wi)
+    assert blended is not None
+    return np.clip(blended, 0.0, 1.0).astype(np.float32)
+
+
 def run_volume_inference(
     input_zarr: str | Path,
-    checkpoint_path: Path,
+    checkpoint_path: Path | Sequence[Path],
     output_zarr: str | Path,
     *,
+    ensemble_weights: Sequence[float] | None = None,
     pixel_size_um: float = 9.362,
     crop_size: int | None = None,
     overlap: float = 0.25,
@@ -154,17 +197,42 @@ def run_volume_inference(
     if not (0.0 <= overlap < 0.75):
         raise ValueError(f"overlap must be in [0.0, 0.75), got {overlap}")
 
-    device = torch.device(device_str or ("cuda" if torch.cuda.is_available() else "cpu"))
-    model, ckpt = load_model_from_checkpoint(
-        checkpoint_path,
-        device=device,
-        use_ema=use_ema,
-        crop_size_override=crop_size,
+    ckpt_paths = (
+        [Path(checkpoint_path)]
+        if isinstance(checkpoint_path, (str, Path))
+        else [Path(p) for p in checkpoint_path]
     )
-    norm_scheme = str(ckpt.get("normalization_scheme", "percentile"))
+    if not ckpt_paths:
+        raise ValueError("At least one checkpoint path is required")
+    if ensemble_weights is not None:
+        if len(ensemble_weights) != len(ckpt_paths):
+            raise ValueError(
+                f"ensemble_weights length ({len(ensemble_weights)}) != checkpoints length ({len(ckpt_paths)})"
+            )
+        if any(float(v) <= 0.0 for v in ensemble_weights):
+            raise ValueError(f"All ensemble_weights must be > 0, got {ensemble_weights}")
+        w_sum = float(sum(float(v) for v in ensemble_weights))
+        norm_weights = [float(v) / w_sum for v in ensemble_weights]
+    else:
+        norm_weights = [1.0 / len(ckpt_paths)] * len(ckpt_paths)
+
+    device = torch.device(device_str or ("cuda" if torch.cuda.is_available() else "cpu"))
+    models_and_norms: list[tuple[torch.nn.Module, str]] = []
+    first_ckpt: dict[str, Any] = {}
+    for idx, cp in enumerate(ckpt_paths):
+        m, ck = load_model_from_checkpoint(
+            cp,
+            device=device,
+            use_ema=use_ema,
+            crop_size_override=crop_size,
+        )
+        if idx == 0:
+            first_ckpt = ck
+        models_and_norms.append((m, str(ck.get("normalization_scheme", "percentile"))))
+
     eff_tta = int(tta_mode) if tta_mode is not None else (4 if tta_flips else 1)
 
-    eff_crop = int(crop_size or ckpt.get("crop_size", 128))
+    eff_crop = int(crop_size or first_ckpt.get("crop_size", 128))
     phys = validate_crop_physical_size((eff_crop, eff_crop, eff_crop), pixel_size_um)
     stride = max(1, int(round(eff_crop * (1.0 - overlap))))
 
@@ -191,7 +259,9 @@ def run_volume_inference(
             "crop_size_voxels": eff_crop,
             "crop_physical_mm": phys["max_mm"],
             "overlap": overlap,
-            "checkpoint": str(checkpoint_path),
+            "checkpoint": str(ckpt_paths[0]),
+            "checkpoints": [str(p) for p in ckpt_paths],
+            "ensemble_weights": norm_weights,
         },
     )
 
@@ -275,15 +345,26 @@ def run_volume_inference(
                             pbar.update(1)
                             continue
 
-                        pred = predict_single_crop(
-                            model,
-                            ct_crop,
-                            device=device,
-                            normalization_scheme=norm_scheme,
-                            tta_flips=tta_flips,
-                            tta_mode=eff_tta,
-                            surface_gate_alpha=surface_gate_alpha,
-                        )
+                        if len(models_and_norms) == 1:
+                            pred = predict_single_crop(
+                                models_and_norms[0][0],
+                                ct_crop,
+                                device=device,
+                                normalization_scheme=models_and_norms[0][1],
+                                tta_flips=tta_flips,
+                                tta_mode=eff_tta,
+                                surface_gate_alpha=surface_gate_alpha,
+                            )
+                        else:
+                            pred = predict_single_crop_ensemble(
+                                models_and_norms,
+                                ct_crop,
+                                device=device,
+                                weights=norm_weights,
+                                tta_flips=tta_flips,
+                                tta_mode=eff_tta,
+                                surface_gate_alpha=surface_gate_alpha,
+                            )
                         w_sub = gauss_w[:dz_valid, iy0 - ys : iy1 - ys, ix0 - xs : ix1 - xs]
                         p_sub = pred[:dz_valid, iy0 - ys : iy1 - ys, ix0 - xs : ix1 - xs]
                         prob_buf[bz : bz + dz_valid, iy0 - yb0 : iy1 - yb0, ix0 - xb0 : ix1 - xb0] += p_sub * w_sub
@@ -302,6 +383,8 @@ def run_volume_inference(
         "roi_zyx_end": [z1, y1, x1],
         "crop_size": eff_crop,
         "crop_physical_mm": phys["max_mm"],
+        "checkpoints": [str(p) for p in ckpt_paths],
+        "ensemble_weights": norm_weights,
         "processed_tiles": processed_tiles,
         "skipped_tiles": skipped_tiles,
     }
@@ -310,7 +393,20 @@ def run_volume_inference(
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Whole-volume or z-ROI 3D Ink Detection inference CLI")
     ap.add_argument("--input-zarr", required=True, help="Input OME-Zarr path or S3/HTTPS URL")
-    ap.add_argument("--checkpoint", type=Path, required=True, help="Trained model checkpoint (.pt)")
+    ap.add_argument(
+        "--checkpoint",
+        type=Path,
+        nargs="+",
+        required=True,
+        help="One or more trained model checkpoints (.pt); multiple checkpoints run fixed-weight crop-local ensemble",
+    )
+    ap.add_argument(
+        "--ensemble-weights",
+        type=float,
+        nargs="+",
+        default=None,
+        help="Optional positive ensemble weights matching --checkpoint order (default equal)",
+    )
     ap.add_argument("--output-zarr", type=Path, required=True, help="Output OME-Zarr path for uint8 ink volume")
     ap.add_argument("--pixel-size-um", type=float, default=9.362, help="Voxel size in micrometers (enforces <= 2.5 mm)")
     ap.add_argument("--crop-size", type=int, default=None, help="Override crop size in voxels (default from checkpoint)")
@@ -334,6 +430,7 @@ def main(argv: list[str] | None = None) -> int:
         input_zarr=args.input_zarr,
         checkpoint_path=args.checkpoint,
         output_zarr=args.output_zarr,
+        ensemble_weights=args.ensemble_weights,
         pixel_size_um=args.pixel_size_um,
         crop_size=args.crop_size,
         overlap=args.overlap,

@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from typing import Sequence
 
 import matplotlib
 matplotlib.use("Agg")
@@ -62,13 +63,16 @@ def sample_3d_volume_on_surface(
 
 def evaluate_flattened_segment(
     catalog_path: Path,
-    checkpoint_path: Path,
+    checkpoint_path: Path | Sequence[Path],
     out_dir: Path,
     *,
+    ensemble_weights: Sequence[float] | None = None,
     scroll_id: str = "PHerc0814",
     volume_id: str | None = None,
     segment_index: int = 0,
     uv_window_9um: int = 448,
+    uv_window_h_9um: int | None = None,
+    uv_window_w_9um: int | None = None,
     crop_size: int = 128,
     overlap: float = 0.25,
     tta_mode: int = 1,
@@ -120,8 +124,10 @@ def evaluate_flattened_segment(
     sx = surface.scale_x if abs(surface.scale_x - eff_sx) / max(eff_sx, 1e-6) < 0.05 else eff_sx
 
     # Find highest-ink UV window in the segment (at native ~9 um output grid, accounting for coord_div on L2)
-    uv_h_ink = min(H_ink, int(round(uv_window_9um * coord_div * (surface.scale_y / max(sy, 1e-6)))))
-    uv_w_ink = min(W_ink, int(round(uv_window_9um * coord_div * (surface.scale_x / max(sx, 1e-6)))))
+    win_h = int(uv_window_h_9um or uv_window_9um)
+    win_w = int(uv_window_w_9um or uv_window_9um)
+    uv_h_ink = min(H_ink, int(round(win_h * coord_div * (surface.scale_y / max(sy, 1e-6)))))
+    uv_w_ink = min(W_ink, int(round(win_w * coord_div * (surface.scale_x / max(sx, 1e-6)))))
     step_y = max(1, uv_h_ink // 2)
     step_x = max(1, uv_w_ink // 2)
 
@@ -140,8 +146,8 @@ def evaluate_flattened_segment(
                 best_uv = (v0, u0)
 
     v0, u0 = best_uv
-    vs = np.linspace(v0, min(H_ink - 1, v0 + uv_h_ink - 1), uv_window_9um).astype(np.int32)
-    us = np.linspace(u0, min(W_ink - 1, u0 + uv_w_ink - 1), uv_window_9um).astype(np.int32)
+    vs = np.linspace(v0, min(H_ink - 1, v0 + uv_h_ink - 1), win_h).astype(np.int32)
+    us = np.linspace(u0, min(W_ink - 1, u0 + uv_w_ink - 1), win_w).astype(np.int32)
     vv, uu = np.meshgrid(vs, us, indexing="ij")
 
     gy = vv.astype(np.float32) * sy
@@ -171,6 +177,7 @@ def evaluate_flattened_segment(
         input_zarr=ome_zarr_url,
         checkpoint_path=checkpoint_path,
         output_zarr=pred_zarr,
+        ensemble_weights=ensemble_weights,
         pixel_size_um=pixel_size_um,
         level=zarr_level,
         crop_size=crop_size,
@@ -225,7 +232,11 @@ def evaluate_flattened_segment(
     print(json.dumps(metrics, indent=2), flush=True)
 
     # Render 3-panel flattened surface comparison (GT 2.4um vs 3D-Pred on Recto vs 3D-Pred Off-Sheet)
-    fig, axes = plt.subplots(1, 3, figsize=(16, 5.8))
+    is_wide_strip = win_w >= int(win_h * 1.8)
+    if is_wide_strip:
+        fig, axes = plt.subplots(3, 1, figsize=(16, 13.5))
+    else:
+        fig, axes = plt.subplots(1, 3, figsize=(16, 5.8))
     axes[0].imshow(gt_patch, cmap="gray", vmin=0, vmax=1)
     axes[0].set_title(f"GT Reference Ink ({scroll_id}/{seg['segment_id']})", fontsize=10)
     vmax = max(0.35, float(np.percentile(recto_pred[valid_eval], 99.5)))
@@ -246,12 +257,15 @@ def evaluate_flattened_segment(
 def main() -> int:
     ap = argparse.ArgumentParser(description="Evaluate 3D ink predictions sampled onto flattened held-out surface")
     ap.add_argument("--catalog", type=Path, default=Path("manifests/training_catalog.json"))
-    ap.add_argument("--checkpoint", type=Path, required=True)
+    ap.add_argument("--checkpoint", type=Path, nargs="+", required=True)
+    ap.add_argument("--ensemble-weights", type=float, nargs="+", default=None)
     ap.add_argument("--out-dir", type=Path, default=Path("outputs"))
     ap.add_argument("--scroll-id", default="PHerc0814")
     ap.add_argument("--volume-id", default=None)
     ap.add_argument("--segment-index", type=int, default=0)
     ap.add_argument("--uv-window-9um", type=int, default=448)
+    ap.add_argument("--uv-window-h", type=int, default=None, help="Optional UV height override at ~9 um")
+    ap.add_argument("--uv-window-w", type=int, default=None, help="Optional UV width override at ~9 um (e.g. 1536 for ~15mm strip)")
     ap.add_argument("--crop-size", type=int, default=128)
     ap.add_argument("--overlap", type=float, default=0.25)
     ap.add_argument("--tta-mode", type=int, choices=(1, 4, 8), default=1)
@@ -263,10 +277,13 @@ def main() -> int:
         catalog_path=args.catalog,
         checkpoint_path=args.checkpoint,
         out_dir=args.out_dir,
+        ensemble_weights=args.ensemble_weights,
         scroll_id=args.scroll_id,
         volume_id=args.volume_id,
         segment_index=args.segment_index,
         uv_window_9um=args.uv_window_9um,
+        uv_window_h_9um=args.uv_window_h,
+        uv_window_w_9um=args.uv_window_w,
         crop_size=args.crop_size,
         overlap=args.overlap,
         tta_mode=args.tta_mode,

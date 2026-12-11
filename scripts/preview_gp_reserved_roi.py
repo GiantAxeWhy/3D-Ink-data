@@ -165,7 +165,8 @@ def render_preview_sheet(
 def main() -> int:
     ap = argparse.ArgumentParser(description="Inference-only preview on official GP reserved scroll top-thirds")
     ap.add_argument("--reserved-manifest", type=Path, default=Path("manifests/reserved_regions.json"))
-    ap.add_argument("--checkpoint", type=Path, required=True)
+    ap.add_argument("--checkpoint", type=Path, nargs="+", required=True)
+    ap.add_argument("--ensemble-weights", type=float, nargs="+", default=None)
     ap.add_argument("--scroll-ids", nargs="+", default=["PHerc0125", "PHerc0211", "PHerc0800"])
     ap.add_argument("--out-dir", type=Path, default=Path("outputs/gp_reserved_preview"))
     ap.add_argument("--roi-zyx", type=int, nargs=3, default=[192, 512, 512], metavar=("DZ", "DY", "DX"))
@@ -210,6 +211,7 @@ def main() -> int:
             input_zarr=url,
             checkpoint_path=args.checkpoint,
             output_zarr=out_zarr,
+            ensemble_weights=args.ensemble_weights,
             pixel_size_um=px_um,
             crop_size=args.crop_size,
             overlap=args.overlap,

@@ -400,3 +400,79 @@ def test_round5_tversky_edge_loss_and_warmstart_best_sharp(tmp_path: Path) -> No
     assert (r5_dir / "best_sharp.pt").exists()
     hist = json.loads((r5_dir / "train_history.json").read_text(encoding="utf-8"))
     assert len(hist) == 1 and hist[0]["epoch"] == 1 and "val_sharp_score" in hist[0]
+
+
+def test_fixed_weight_multi_checkpoint_ensemble_inference(tmp_path: Path) -> None:
+    from ink3d.infer import predict_single_crop_ensemble
+
+    class _ConstModel(torch.nn.Module):
+        def __init__(self, logit_val: float) -> None:
+            super().__init__()
+            self.logit_val = logit_val
+
+        def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
+            return {"ink_logits": torch.full_like(x, self.logit_val)}
+
+    rng = np.random.default_rng(29)
+    crop = rng.integers(0, 255, size=(16, 16, 16), dtype=np.uint8)
+    m_lo = _ConstModel(-2.0)  # sigmoid(-2) ~ 0.11920292
+    m_hi = _ConstModel(2.0)   # sigmoid(2)  ~ 0.88079708
+    pred = predict_single_crop_ensemble(
+        [(m_lo, "robust"), (m_hi, "percentile")],
+        crop,
+        torch.device("cpu"),
+        weights=[0.25, 0.75],
+        amp_enabled=False,
+        tta_mode=4,
+    )
+    expected = 0.25 * float(torch.sigmoid(torch.tensor(-2.0))) + 0.75 * float(torch.sigmoid(torch.tensor(2.0)))
+    assert np.allclose(pred, expected, atol=1e-5)
+
+    with pytest.raises(ValueError):
+        predict_single_crop_ensemble([(m_lo, "robust")], crop, torch.device("cpu"), weights=[0.5, 0.5], amp_enabled=False)
+
+    # End-to-end 2-checkpoint run_volume_inference on a tiny local OME-Zarr
+    cfg = ModelConfig(base_channels=4, predict_surface=True, grad_checkpoint=False)
+    ckpts = []
+    for idx in range(2):
+        torch.manual_seed(idx + 10)
+        m = InkSurfaceResUNet3D(cfg)
+        p = tmp_path / f"m{idx}.pt"
+        torch.save(
+            {
+                "arch": "resunet3d",
+                "normalization_scheme": "percentile",
+                "crop_size": 32,
+                "model_config": cfg.to_dict(),
+                "model": m.state_dict(),
+                "ema_model": m.state_dict(),
+            },
+            p,
+        )
+        ckpts.append(p)
+
+    in_zarr = tmp_path / "in_ens.zarr"
+    root = zarr.open_group(str(in_zarr), mode="w")
+    if hasattr(root, "create_array"):
+        vol_arr = root.create_array("0", shape=(32, 32, 32), chunks=(32, 32, 32), dtype="uint8", overwrite=True)
+    else:
+        vol_arr = root.create_dataset("0", shape=(32, 32, 32), chunks=(32, 32, 32), dtype="uint8")
+    vol_arr[:] = rng.integers(10, 220, size=(32, 32, 32), dtype=np.uint8)
+
+    out_zarr = tmp_path / "out_ens.zarr"
+    summary = run_volume_inference(
+        input_zarr=in_zarr,
+        checkpoint_path=ckpts,
+        output_zarr=out_zarr,
+        ensemble_weights=[0.6, 0.4],
+        pixel_size_um=9.362,
+        crop_size=32,
+        overlap=0.25,
+        tta_mode=1,
+        surface_gate_alpha=0.2,
+        device_str="cpu",
+    )
+    assert len(summary["checkpoints"]) == 2
+    assert summary["ensemble_weights"] == pytest.approx([0.6, 0.4])
+    out_vol = zarr.open(str(out_zarr / "0"), mode="r")[:]
+    assert out_vol.shape == (32, 32, 32) and out_vol.dtype == np.uint8 and out_vol.max() > 0
