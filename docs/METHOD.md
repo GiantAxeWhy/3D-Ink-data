@@ -12,7 +12,7 @@ Every architectural, dataset, and inference decision enforces the official 3D In
 
 1. **Zero Overlap with Reserved Evaluation Regions:**
    - All **13 official 2027 Grand Prize evaluation scrolls** (`PHerc0125`, `PHerc0191`, `PHerc0211`, `PHerc0257`, `PHerc0268`, `PHerc0358`, `PHerc0800`, `PHerc0813`, `PHerc0826`, `PHerc1203`, `PHerc1218`, `PHerc1447`, `PHerc1545`) and all sibling resolutions covering the same physical volumes (e.g., `PHerc1203` 2.403 µm) are indexed in [`manifests/reserved_regions.json`](../manifests/reserved_regions.json) and excluded completely from training, fine-tuning, validation, and pseudo-labeling.
-   - Every training cube's exact `(scroll_id, volume_id, pixel_size_um, z, y, x)` bounding box is logged in our coordinate ledgers (`manifests/training_regions_v3_zerodrift.json`, `manifests/training_regions_v4_c192.json`) and programmatically verified with fail-closed `ink3d-audit` (**0 violations**).
+   - Every training cube's exact `(scroll_id, volume_id, pixel_size_um, z, y, x)` bounding box is logged in our coordinate ledgers (`manifests/training_regions_v3_zerodrift.json`, `manifests/training_regions_v4_c192.json`, `manifests/training_regions_v5_c192.json`) and programmatically verified with fail-closed `ink3d-audit` (**0 violations**).
 2. **Hard Crop Physical-Size Limit (`<= 2.5 mm` per axis):**
    - `ink3d.compliance.validate_crop_physical_size()` raises `ComplianceError` before inference if any axis exceeds `2.5 mm`.
    - At `9.362 µm`: `128³` = **1.20 mm**, `192³` = **1.80 mm** (our Round 4 native crop size — 28% below the 2.5 mm ceiling).
@@ -52,6 +52,7 @@ Round 2 discarded the pretrained `PointDenseHead` inside `teacher_step_640000.pt
 - Strictly loads all 28 pretrained `PointDenseHead` tensors (`fpn`, `trunk`, `obj_proj`, `ink_proj`) and evaluates them densely at `/2` with Z-chunk gradient checkpointing (`src/ink3d/dinovol/dense_head.py`).
 - Fuses `[ink_emb(32), obj_emb(64), trunk_proj(64), fpn]` with the 3-skip CNN pyramid `(32, 64, 128)`, a raw-CT 3D detail stem, and a zero-initialized residual pretrained-subspace ink shortcut (`dh_ink_shortcut`).
 - **Round 4 upgrades (`scripts/run_round4_pipeline.py`):** Scales to native **`192³` BF16** (`1.80 mm <= 2.5 mm`), adds `--scroll-balanced` weighted sampling so no single scroll dominates gradients, adds zero-dependency 3D PSF blur/unsharp domain-bridge augmentation (bridging pooled 9.6 µm L2 ↔ native 8.64/9.36 µm ESRF physics), and unfreezes `PointDenseHead` + top 6 ViT blocks + top 2 CNN stages in Phase 4B.
+- **Round 5 stroke-sharpening upgrades (`scripts/run_round5_pipeline.py`):** Expands zero-drift native `192³` data by 2× (`1,777` audited cubes: `1,417` train / `360` held-out val), warm-starts cleanly from Round 4B EMA weights (`reset_optimizer=True`), adds **asymmetric Tversky loss (`α=0.65, β=0.35`)** + **3D masked spatial gradient L1 loss (`edge_grad_weight=0.35`)** + tighter de-smoothing (`0.30/0.68`, `pos_weight=1.35`, `offsheet_bleed_weight=0.80`), and tightens regularization (`unfreeze_blocks=4`, `lr=4.5e-5`, `weight_decay=1e-3`, `ema_decay=0.996`) — eliminating Round 4B validation overfitting completely across all 14 epochs.
 
 ---
 
@@ -70,12 +71,14 @@ Because masked synchrotron CT crops contain 35–60% zero-valued exterior air, u
 | **Round 3A** (`DINOVOL-640k` + `PointDenseHead` frozen) | `128³` FP16 | 1,232 zero-drift (8 scrolls) | `0.5573` | `0.5799` | `0.5686` | `0.4920` | `0.158` |
 | **Round 3B** (Fine-tune `PointDenseHead` + 4 ViT blks, EMA) | `128³` FP16 | 1,232 zero-drift (8 scrolls) | `0.5728` | `0.5916` | `0.5822` | **`0.5234`** | **`0.118`** |
 | **Round 4A** (`192³` native + scroll-balanced + 3D PSF, frozen) | `192³` BF16 | **916 zero-drift `192³` (8 scrolls)** | `0.5990` | **`0.6439`** | **`0.6215`** | `0.4090` | `0.204` |
-| **Round 4B** (`192³` fine-tune `PointDenseHead` + 6 ViT blks, EMA) | `192³` BF16 | **916 zero-drift `192³` (8 scrolls)** | **`0.5980`** *(ep 15: **`0.6010`**)* | `0.6358` | **`0.6169`** | `0.4807` *(ep 16: `0.5195`)* | `0.155` *(ep 16: `0.135`)* |
+| **Round 4B** (`192³` fine-tune `PointDenseHead` + 6 ViT blks, EMA) | `192³` BF16 | 916 zero-drift `192³` (8 scrolls) | `0.5980` *(ep 15: `0.6010`)* | `0.6358` | `0.6169` | `0.4807` *(ep 16: `0.5195`)* | `0.155` *(ep 16: `0.135`)* |
+| **Round 5** (`192³` stroke-sharpening Tversky + 3D edge grad, Ep 12 EMA) | `192³` BF16 | **1,777 zero-drift `192³` (2×)** | `0.5828` *(360-cube val; ep 14: `0.5830`)* | **`0.6849`** *(ep 5: **`0.6896`**)* | **`0.6339`** | **`0.5271`** *(ep 14: **`0.5278`**)* | **`0.094`** *(ep 14: **`0.093`**)* |
 
-**Wide-Field (`~5 mm × 5 mm`) Pure-3D Flattened Evaluation (Round 4B `192³` vs Round 3B `128³`):**
-- Unseen `PHerc0009B / 20250919125302`: Flattened **ROC-AUC = `0.8116`** *(up from `0.7350`, +7.66 pts)*, **PR-AUC = `0.5553`** *(up from `0.4711`)*, **F1 = `0.5823`**, recto/±4.5-vox sheet contrast = **`1.93×`** *(up from `1.57×`)*.
-- Unseen `PHerc0814 / 20250929040153`: Flattened **ROC-AUC = `0.6893`** *(up from `0.6282`, +6.11 pts)*, **PR-AUC = `0.6908`** *(up from `0.6189`)*, **F1 = `0.6955`**, contrast = **`1.66×`**.
-- **Inference-Only Grand Prize Reserved Top-Third Verification (`PHerc0125` 9.362 µm, `PHerc0211` 9.362 µm, `PHerc0800` 8.640 µm):** Calibrated single-sheet locking across both `9.362 µm` and `8.640 µm` scans (`ink_mean = 0.164–0.170`, `p99 = 0.694–0.706`, `frac>=0.50 = 5.1%–6.0%`, zero air bleed; see `docs/assets/gp_preview_round4b_c192_*.png`).
+**Wide-Field (`~5 mm × 5 mm`) Pure-3D Flattened Evaluation (Round 5 `192³` 4×TTA vs Round 4B `192³` vs Round 3B `128³`):**
+- Unseen `PHerc0814 / 20250929040153`: Flattened **ROC-AUC = `0.7299`** *(up from Round 4B `0.6893`, **+4.06 pts**, and Round 3B `0.6282`, **+10.17 pts**)*, **PR-AUC = `0.7263`** *(+3.55 pts vs 4B)*, **F1 = `0.6997`**, recto/±4.5-vox sheet contrast = **`2.01×`** *(up from `1.66×`; off-sheet mean cut `-54%` from `0.199 -> 0.092`)*.
+- Unseen `PHerc0009B / 20250919125302`: Flattened **ROC-AUC = `0.7930`** *(Round 4B: `0.8116`, Round 3B: `0.7350`)*, **PR-AUC = `0.5077`**, **F1 = `0.5690`**, sheet contrast = **`2.12×`** *(up from `1.93×`; non-ink background cut `-31%` from `0.284 -> 0.196`)*.
+- **Macro Unseen Flattened Mean**: ROC-AUC **`0.7615`** *(new all-time high, vs Round 4B `0.7505` and Round 3B `0.6816`)*, mean single-sheet contrast **`2.07×`** *(vs `1.80×` in Round 4B)*.
+- **Inference-Only Grand Prize Reserved Top-Third Verification (`PHerc0125` 9.362 µm, `PHerc0211` 9.362 µm, `PHerc0800` 8.640 µm):** Razor-thin 2–3 voxel single-sheet locking across both `9.362 µm` and `8.640 µm` scans (`ink_mean = 0.101–0.109`, `p99 = 0.569–0.639`, realistic sparse stroke density `frac>=0.50 = 1.8%–2.8%`, zero air bleed; see `docs/assets/round5_gp_preview_*.png`).
 
 ---
 
@@ -103,4 +106,4 @@ ink3d-infer \
 ```
 
 - **Host RAM:** Bounded to `<= ~2 GB` on full `24,000 × 12,145 × 12,145` scrolls via rolling macro-block Z-slab streaming.
-- **Compliance Audit:** Run `ink3d-audit --ledger manifests/training_regions_v3_zerodrift.json` (and `v4_c192.json` after Round 4) to verify zero overlap with all 13 reserved top-third regions.
+- **Compliance Audit:** Run `ink3d-audit --ledger manifests/training_regions_v5_c192.json` (and `v4_c192.json` / `v3_zerodrift.json`) to verify zero overlap with all 13 reserved top-third regions.

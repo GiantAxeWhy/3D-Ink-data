@@ -2,7 +2,7 @@
 
 Zero-leakage volumetric dataset builder, audited coordinate ledgers, **Hybrid DINOVOL-640k v3 + Pretrained `PointDenseHead` 3D FPN-UNet**, and rule-compliant whole-volume / z-ROI 3D inference pipeline for the **Vesuvius Challenge · 3D Ink Detection Prize** (deadline: **2027-01-10 23:59 PT**).
 
-> **Zero-Leakage Guarantee:** Every training cube is streamed strictly from **8 non-Grand-Prize scrolls** (`PHercParis4`, `PHerc1667`, `PHerc0139`, `PHerc0500P2`, `PHerc0172`, `PHerc0841`, plus held-out validation scrolls `PHerc0009B` and `PHerc0814`) and programmatically audited via `ink3d-audit` against `manifests/reserved_regions.json` (**0 violations** across all **916 native `192³` cubes**, 1,232 `128³` zero-drift cubes, and 596 baseline cubes).
+> **Zero-Leakage Guarantee:** Every training cube is streamed strictly from **8 non-Grand-Prize scrolls** (`PHercParis4`, `PHerc1667`, `PHerc0139`, `PHerc0500P2`, `PHerc0172`, `PHerc0841`, plus held-out validation scrolls `PHerc0009B` and `PHerc0814`) and programmatically audited via `ink3d-audit` against `manifests/reserved_regions.json` (**0 violations** across all **1,777 Round 5 native `192³` cubes**, 916 Round 4 `192³` cubes, 1,232 `128³` zero-drift cubes, and 596 baseline cubes).
 
 ---
 
@@ -17,7 +17,7 @@ Zero-leakage volumetric dataset builder, audited coordinate ledgers, **Hybrid DI
 | **Single unchanged model across all scrolls** | One fixed EMA checkpoint + inference configuration applied identically to every scroll volume. |
 | **Zero overlap with 13 GP reserved top-thirds** | All 13 Grand Prize volumes + sibling scans (`PHerc1203` 2.403 µm) are excluded from `manifests/zerodrift_v3_catalog.json` and fail-closed in `ink3d-audit`. |
 | **Official DINOVOL exception** | Uses explicitly whitelisted Hugging Face DINOVOL checkpoints (`scrollprize/dinovol_8um_ps192_102126/teacher_step_640000.pt`, `scrollprize/dinovol_ps8_9.6um_101626/teacher_305k.pt`). |
-| **Whole-volume & z-ROI inference + coordinate ledger** | Macro-block Z-slab streaming (`ink3d-infer --z-range Z0 Z1`, ≤ ~2 GB host RAM on full 24k×12k×12k scrolls) + audited `manifests/training_regions_v3_zerodrift.json`. |
+| **Whole-volume & z-ROI inference + coordinate ledger** | Macro-block Z-slab streaming (`ink3d-infer --z-range Z0 Z1`, ≤ ~2 GB host RAM on full 24k×12k×12k scrolls) + audited `manifests/training_regions_v5_c192.json` (`1,777` `192³` cubes, 0 violations). |
 
 ---
 
@@ -34,48 +34,52 @@ Cross-scan `tifxyz` registration between 2.4 µm and separate 8.6–9.4 µm scan
 - Pure-PyTorch loader (`src/ink3d/dinovol/`) with zero C++ (`vc_reader`) dependencies; compatible with both 3-skip (`dinovol_8um_ps192_102126`, 640k steps, `embed_dim=480`) and 4-skip (`dinovol_ps8_9.6um_101626`, 305k steps, `embed_dim=288`) whitelisted checkpoints.
 - **Preserves Pretrained `PointDenseHead` (`src/ink3d/dinovol/dense_head.py`)**: Strictly loads all 28 pretrained tensors (`fpn`, `trunk`, `obj_proj` 64-d sheet/fiber subspace, and `ink_proj` 32-d cross-scroll semantic ink subspace), evaluates densely at `/2` with Z-chunk gradient checkpointing (`5.22 GB` peak VRAM during Phase 3B fine-tuning on an 8 GB RTX 2060 SUPER), and fuses into a 3D Residual FPN-UNet + raw-CT local detail stem with a direct pretrained-subspace residual shortcut.
 
-### C. Label-Smoothing De-Calibration & Anti-Bleeding Multi-Task Loss (`src/ink3d/losses.py`)
-- Source 2D teacher maps trained with BCE label smoothing exhibit non-ink floors of `0.13–0.25`. `calibrate_ink_targets()` rescales `<= 0.28 -> 0.0` and `>= 0.62 -> 1.0` while down-weighting transition edges (`0.15`), preventing background probability collapse while remaining exact for binary `0/1` masks.
-- Combines calibrated Focal-BCE + masked Soft-Dice on supervised recto voxels, explicit `±[3.0, 5.5]`-voxel off-sheet anti-bleeding BCE, exterior air negative BCE, and masked auxiliary recto surface BCE+Dice.
+### C. Label-Smoothing De-Calibration, Asymmetric Tversky & 3D Edge-Sharpening Loss (`src/ink3d/losses.py`)
+- Source 2D teacher maps trained with BCE label smoothing exhibit non-ink floors of `0.13–0.25`. `calibrate_ink_targets()` rescales `<= 0.30 -> 0.0` and `>= 0.68 -> 1.0` while down-weighting transition edges (`0.12`), preventing background probability collapse while remaining exact for binary `0/1` masks.
+- **Round 5 Stroke-Sharpening Upgrade**: Combines calibrated Focal-BCE (`pos_weight=1.35`) + **asymmetric Tversky (`α=0.65, β=0.35`, penalizing intra-letter false positives 1.86× harder)** + **3D masked spatial gradient L1 loss (`edge_grad_weight=0.35`)** + strong `±[3.0, 5.5]`-voxel off-sheet anti-bleeding BCE (`0.80`), exterior air negative BCE (`0.35`), and masked auxiliary recto surface BCE+Dice (`0.55`).
 
 ---
 
 ## 3. Experimental Progression (Strictly Unseen Held-Out Scrolls)
 
-All evaluations below were run strictly on completely unseen held-out scrolls (`PHerc0814` and `PHerc0009B`; **192 native `192³` cubes** in Round 4, **240 `128³` cubes** in Round 3; results archived in `docs/results/`):
+All evaluations below were run strictly on completely unseen held-out scrolls (`PHerc0814` and `PHerc0009B`; **360 native `192³` cubes** in Round 5, **192 `192³` cubes** in Round 4, **240 `128³` cubes** in Round 3; results archived in `docs/results/`):
 
 | Round & Architecture | Crop & Dataset | Unseen `PHerc0814` AUC | Unseen `PHerc0009B` AUC | Macro AUC | 3D Recto `surfDice` | Off-Sheet `bleed` ↓ |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
 | **Round 1**: `InkSurfaceResUNet3D` (scratch, 80 ep) | `128³` · 596 cross-scan | `0.5233` | — | `0.5233` | `0.0827` | `0.380` |
 | **Round 2A**: `DINOVOL-305k` frozen + UNet (30 ep) | `128³` · 596 cross-scan | `0.5454` | — | `0.5454` | `0.1706` | `0.271` |
 | **Round 3A**: `DINOVOL-640k v3` + `PointDenseHead` frozen | `128³` · 1,232 zero-drift | `0.5573` | `0.5799` | `0.5686` | `0.4920` | `0.158` |
-| **Round 3B**: Fine-tune `PointDenseHead` + 4 ViT blks (EMA) | `128³` · 1,232 zero-drift | `0.5728` *(ep 19: `0.5778`)* | `0.5916` *(ep 5: `0.5941`)* | `0.5822` | **`0.5234`** | **`0.118`** |
-| **Round 4A**: Native `192³` BF16 + scroll-balanced + 3D PSF (frozen) | **`192³` · 916 zero-drift** | `0.5990` | **`0.6439`** | **`0.6215`** | `0.4090` | `0.204` |
-| **Round 4B**: Native `192³` Fine-tune `PointDenseHead` + 6 ViT blks (EMA) | **`192³` · 916 zero-drift** | **`0.5980`** *(ep 15: **`0.6010`**)* | `0.6358` | **`0.6169`** | `0.4807` *(ep 16: `0.5195`)* | `0.155` *(ep 16: `0.135`)* |
+| **Round 3B**: Fine-tune `PointDenseHead` + 4 ViT blks (EMA) | `128³` · 1,232 zero-drift | `0.5728` *(ep 19: `0.5778`)* | `0.5916` *(ep 5: `0.5941`)* | `0.5822` | `0.5234` | `0.118` |
+| **Round 4A**: Native `192³` BF16 + scroll-balanced + 3D PSF (frozen) | `192³` · 916 zero-drift | `0.5990` | `0.6439` | `0.6215` | `0.4090` | `0.204` |
+| **Round 4B**: Native `192³` Fine-tune `PointDenseHead` + 6 ViT blks (EMA) | `192³` · 916 zero-drift | `0.5980` *(ep 15: `0.6010`)* | `0.6358` | `0.6169` | `0.4807` *(ep 16: `0.5195`)* | `0.155` *(ep 16: `0.135`)* |
+| **Round 5**: Stroke-Sharpening Tversky + 3D Edge Grad (`192³` EMA, Ep 12) | **`192³` · 1,777 zero-drift (2×)** | `0.5828` *(360-cube val; ep 14: `0.5830`)* | **`0.6849`** *(ep 5: **`0.6896`**)* | **`0.6339`** | **`0.5271`** *(ep 14: **`0.5278`**)* | **`0.094`** *(ep 14: **`0.093`**)* |
 
-### Wide-Field (`~5 mm × 5 mm`) Pure-3D Flattened Surface Evaluation (Round 3B `128³` vs Round 4 `192³`)
+### Wide-Field (`~5 mm × 5 mm`) Pure-3D Flattened Surface Evaluation (Round 3B `128³` → Round 4B `192³` → Round 5 `192³`)
 
 | Model Checkpoint | Unseen Scroll / Segment | Flattened ROC-AUC | Flattened PR-AUC | Flattened F1 | Sheet Contrast (Recto / ±4.5 vox) |
 | :--- | :--- | ---: | ---: | ---: | ---: |
 | Round 3B (`128³`) | `PHerc0009B` / `20250919125302` | `0.7350` | `0.4711` | `0.5230` | `1.57×` |
 | Round 4A (`192³` frozen) | `PHerc0009B` / `20250919125302` | `0.8086` | `0.5218` | `0.5913` | `1.69×` |
-| **Round 4B (`192³` fine-tune — Champion)** | **`PHerc0009B` / `20250919125302`** | **`0.8116`** *(+7.66 pts)* | **`0.5553`** *(+8.42 pts)* | **`0.5823`** | **`1.93×`** |
+| Round 4B (`192³` fine-tune) | `PHerc0009B` / `20250919125302` | **`0.8116`** | **`0.5553`** | `0.5823` | `1.93×` |
+| **Round 5 (`192³` sharpen, 4×TTA)** | **`PHerc0009B` / `20250919125302`** | `0.7930` | `0.5077` | `0.5690` | **`2.12×`** *(neg prob `-31%`)* |
 | Round 3B (`128³`) | `PHerc0814` / `20250929040153` | `0.6282` | `0.6189` | `0.6791` | `1.65×` |
 | Round 4A (`192³` frozen) | `PHerc0814` / `20250929040153` | `0.6921` | `0.6973` | `0.6891` | `1.48×` |
-| **Round 4B (`192³` fine-tune — Champion)** | **`PHerc0814` / `20250929040153`** | **`0.6893`** *(+6.11 pts)* | **`0.6908`** *(+7.19 pts)* | **`0.6955`** | **`1.66×`** |
+| Round 4B (`192³` fine-tune) | `PHerc0814` / `20250929040153` | `0.6893` | `0.6908` | `0.6955` | `1.66×` |
+| **Round 5 (`192³` sharpen, 4×TTA)** | **`PHerc0814` / `20250929040153`** | **`0.7299`** *(+4.06 pts vs 4B!)* | **`0.7263`** *(+3.55 pts vs 4B!)* | **`0.6997`** | **`2.01×`** *(bleed `-54%`)* |
+| **Macro Unseen Mean (`PHerc0009B` + `PHerc0814`)** | **Round 3B → Round 4B → Round 5** | **`0.6816 → 0.7505 → 0.7615`** | **`0.5450 → 0.6231 → 0.6170`** | **`0.6011 → 0.6389 → 0.6344`** | **`1.61× → 1.80× → 2.07×`** |
 
 ### Visual Verification on Strictly Unseen Scrolls & Official Grand Prize Reserved Top-Thirds (Inference-ONLY)
 
-**1. Round 4B Native `192³` Pure-3D Tiled Inference Flattened onto Curved Recto (`±1.5 vox`) vs Off-Sheet (`±4.5 vox`)**
+**1. Round 5 Native `192³` Stroke-Sharpening Pure-3D Tiled Inference (`4×TTA, overlap=0.50`) Flattened onto Curved Recto (`±1.5 vox`) vs Off-Sheet (`±4.5 vox`)**
 
-![Round 4B 192^3 Wide Flattened PHerc0009B](docs/assets/eval_round4b_c192_PHerc0009B_flattened.png)
-![Round 4B 192^3 Wide Flattened PHerc0814](docs/assets/eval_round4b_c192_PHerc0814_flattened.png)
+![Round 5 192^3 Wide Flattened PHerc0009B](docs/assets/round5_best_c192_0009B_PHerc0009B_flattened_letters.png)
+![Round 5 192^3 Wide Flattened PHerc0814](docs/assets/round5_best_c192_0814_PHerc0814_flattened_letters.png)
 
-**2. Strictly INFERENCE-ONLY Qualitative Previews on Official 2027 Grand Prize Reserved Top-Thirds** *(never used in training or tuning; zero segmentation/mesh input; identical unchanged `round4b_c192_best.pt` weights applied across `9.362 µm` & `8.640 µm` scans)*
+**2. Strictly INFERENCE-ONLY Qualitative Previews on Official 2027 Grand Prize Reserved Top-Thirds** *(never used in training or tuning; zero segmentation/mesh input; identical unchanged `round5_c192_best.pt` weights applied across `9.362 µm` & `8.640 µm` scans — razor-thin 2–3 voxel single-sheet locking, `ink_frac>=0.50 = 1.8%–2.8%`, zero air bleed)*
 
-![GP Reserved Preview PHerc0125](docs/assets/gp_preview_round4b_c192_PHerc0125.png)
-![GP Reserved Preview PHerc0211](docs/assets/gp_preview_round4b_c192_PHerc0211.png)
-![GP Reserved Preview PHerc0800](docs/assets/gp_preview_round4b_c192_PHerc0800.png)
+![Round 5 GP Reserved Preview PHerc0125](docs/assets/round5_gp_preview_PHerc0125_20250821151825.png)
+![Round 5 GP Reserved Preview PHerc0211](docs/assets/round5_gp_preview_PHerc0211_20250821151803.png)
+![Round 5 GP Reserved Preview PHerc0800](docs/assets/round5_gp_preview_PHerc0800_20250521135224.png)
 
 **3. Native `192³` 3D Cross-Sectional Multi-Sheet Localization (`PHerc0009B` & `PHerc0814`)**
 
