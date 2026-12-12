@@ -1,0 +1,23 @@
+{
+  "tag": "round6_305k_solo_0009B",
+  "scroll_id": "PHerc0009B",
+  "segment_id": "20250919125302",
+  "roi_zyx_start": [
+    4201,
+    3582,
+    3478
+  ],
+  "roi_shape_zyx": [
+    545,
+    138,
+    550
+  ],
+  "flattened_roc_auc": 0.8007,
+  "flattened_pr_auc": 0.5573,
+  "flattened_best_f1": 0.5703,
+  "flattened_best_thr": 0.2,
+  "recto_pos_mean_prob": 0.3801,
+  "recto_neg_mean_prob": 0.1516,
+  "offsheet_4p5vox_mean_prob": 0.1872,
+  "sheet_contrast_ratio": 2.03
+}

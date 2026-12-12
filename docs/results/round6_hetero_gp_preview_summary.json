@@ -1,0 +1,161 @@
+[
+  {
+    "scroll_id": "PHerc0125",
+    "volume_id": "20250821151825",
+    "pixel_size_um": 9.362,
+    "z_range": [
+      16257,
+      16449
+    ],
+    "y_range": [
+      3937,
+      4449
+    ],
+    "x_range": [
+      2540,
+      3052
+    ],
+    "nonzero_ct_fraction": 0.9999772508939108,
+    "ink_mean_on_papyrus": 0.08696731925010681,
+    "ink_p95_on_papyrus": 0.2980392277240753,
+    "ink_p99_on_papyrus": 0.5215686559677124,
+    "ink_frac_ge_050": 0.011677650032625345,
+    "preview_png": "/content/round6_eval_final/gp_preview_PHerc0125_20250821151825.png",
+    "inference_summary": {
+      "output_zarr": "/content/round6_eval_final/PHerc0125_20250821151825_preview_ink.zarr",
+      "roi_shape_zyx": [
+        192,
+        512,
+        512
+      ],
+      "roi_zyx_start": [
+        16257,
+        3937,
+        2540
+      ],
+      "roi_zyx_end": [
+        16449,
+        4449,
+        3052
+      ],
+      "crop_size": 192,
+      "crop_physical_mm": 1.797504,
+      "checkpoints": [
+        "/content/round5_c192_best.pt",
+        "/content/3D-Ink-data/checkpoints/dinovol305k_r6_c192_phase6b/best.pt"
+      ],
+      "ensemble_weights": [
+        0.55,
+        0.45
+      ],
+      "processed_tiles": 16,
+      "skipped_tiles": 0
+    }
+  },
+  {
+    "scroll_id": "PHerc0211",
+    "volume_id": "20250821151803",
+    "pixel_size_um": 9.362,
+    "z_range": [
+      15142,
+      15334
+    ],
+    "y_range": [
+      3718,
+      4230
+    ],
+    "x_range": [
+      3718,
+      4230
+    ],
+    "nonzero_ct_fraction": 0.999970018863678,
+    "ink_mean_on_papyrus": 0.08583996444940567,
+    "ink_p95_on_papyrus": 0.29411765933036804,
+    "ink_p99_on_papyrus": 0.47843137383461,
+    "ink_frac_ge_050": 0.008324654140136589,
+    "preview_png": "/content/round6_eval_final/gp_preview_PHerc0211_20250821151803.png",
+    "inference_summary": {
+      "output_zarr": "/content/round6_eval_final/PHerc0211_20250821151803_preview_ink.zarr",
+      "roi_shape_zyx": [
+        192,
+        512,
+        512
+      ],
+      "roi_zyx_start": [
+        15142,
+        3718,
+        3718
+      ],
+      "roi_zyx_end": [
+        15334,
+        4230,
+        4230
+      ],
+      "crop_size": 192,
+      "crop_physical_mm": 1.797504,
+      "checkpoints": [
+        "/content/round5_c192_best.pt",
+        "/content/3D-Ink-data/checkpoints/dinovol305k_r6_c192_phase6b/best.pt"
+      ],
+      "ensemble_weights": [
+        0.55,
+        0.45
+      ],
+      "processed_tiles": 16,
+      "skipped_tiles": 0
+    }
+  },
+  {
+    "scroll_id": "PHerc0800",
+    "volume_id": "20250521135224",
+    "pixel_size_um": 8.64,
+    "z_range": [
+      18966,
+      19158
+    ],
+    "y_range": [
+      4677,
+      5189
+    ],
+    "x_range": [
+      6321,
+      6833
+    ],
+    "nonzero_ct_fraction": 0.9999960462252299,
+    "ink_mean_on_papyrus": 0.09003962576389313,
+    "ink_p95_on_papyrus": 0.3137255012989044,
+    "ink_p99_on_papyrus": 0.5254902243614197,
+    "ink_frac_ge_050": 0.012476453837043317,
+    "preview_png": "/content/round6_eval_final/gp_preview_PHerc0800_20250521135224.png",
+    "inference_summary": {
+      "output_zarr": "/content/round6_eval_final/PHerc0800_20250521135224_preview_ink.zarr",
+      "roi_shape_zyx": [
+        192,
+        512,
+        512
+      ],
+      "roi_zyx_start": [
+        18966,
+        4677,
+        6321
+      ],
+      "roi_zyx_end": [
+        19158,
+        5189,
+        6833
+      ],
+      "crop_size": 192,
+      "crop_physical_mm": 1.6588800000000001,
+      "checkpoints": [
+        "/content/round5_c192_best.pt",
+        "/content/3D-Ink-data/checkpoints/dinovol305k_r6_c192_phase6b/best.pt"
+      ],
+      "ensemble_weights": [
+        0.55,
+        0.45
+      ],
+      "processed_tiles": 16,
+      "skipped_tiles": 0
+    }
+  }
+]

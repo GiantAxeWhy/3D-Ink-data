@@ -1,0 +1,23 @@
+{
+  "tag": "wide15mm_hetero_0009B",
+  "scroll_id": "PHerc0009B",
+  "segment_id": "20250919125302",
+  "roi_zyx_start": [
+    4153,
+    3315,
+    2582
+  ],
+  "roi_shape_zyx": [
+    593,
+    405,
+    1446
+  ],
+  "flattened_roc_auc": 0.7652,
+  "flattened_pr_auc": 0.4222,
+  "flattened_best_f1": 0.4903,
+  "flattened_best_thr": 0.3,
+  "recto_pos_mean_prob": 0.384,
+  "recto_neg_mean_prob": 0.1919,
+  "offsheet_4p5vox_mean_prob": 0.2071,
+  "sheet_contrast_ratio": 1.85
+}
