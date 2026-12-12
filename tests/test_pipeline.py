@@ -476,3 +476,293 @@ def test_fixed_weight_multi_checkpoint_ensemble_inference(tmp_path: Path) -> Non
     assert summary["ensemble_weights"] == pytest.approx([0.6, 0.4])
     out_vol = zarr.open(str(out_zarr / "0"), mode="r")[:]
     assert out_vol.shape == (32, 32, 32) and out_vol.dtype == np.uint8 and out_vol.max() > 0
+
+
+def test_round7_projection_center_hole_fix_and_supervision_mask() -> None:
+    # Regression test: flat sheet at ODD integer z=9.0 where old np.linspace(-1.5, 1.5, 4) skipped z=9!
+    H_ink, W_ink = 32, 32
+    scale = 0.25
+    gy = np.arange(0, 9, dtype=np.float32)
+    gx = np.arange(0, 9, dtype=np.float32)
+    vv, uu = np.meshgrid(gy / scale, gx / scale, indexing="ij")
+    surf_z = np.full_like(vv, 9.0, dtype=np.float32)
+    surf_y = 8.0 + vv
+    surf_x = 8.0 + uu
+
+    surface = TifXYZSurface(
+        x=surf_x.astype(np.float32),
+        y=surf_y.astype(np.float32),
+        z=surf_z.astype(np.float32),
+        valid=np.ones_like(surf_x, dtype=bool),
+        scale_y=scale,
+        scale_x=scale,
+        bbox_xyz=((8.0, 8.0, 9.0), (40.0, 40.0, 9.0)),
+        meta={"scale": [scale, scale]},
+    )
+
+    ink_2d = np.zeros((H_ink, W_ink), dtype=np.uint8)
+    ink_2d[8:24, 8:24] = 255
+    # Only supervise left half (u < 16); right half is unannotated papyrus
+    sup_2d = np.zeros((H_ink, W_ink), dtype=bool)
+    sup_2d[:, :16] = True
+
+    for half_slab in (1.0, 1.5):
+        proj = project_2d_ink_to_3d_crop(
+            surface,
+            ink_2d,
+            crop_origin_zyx=(0, 0, 0),
+            crop_shape_zyx=(24, 48, 48),
+            supervision_mask_2d=sup_2d,
+            ink_slab_half_voxels=half_slab,
+        )
+        # Center plane z=9 MUST be densely supervised (zero center hole!)
+        assert (proj.ink_mask[9, :, :24] >= 0.9).sum() > 200
+        # Unannotated right half (x >= 26) must NEVER get on-sheet ink supervision, yet surface_target IS populated!
+        assert (proj.ink_mask[9, :, 27:38] >= 0.9).sum() == 0
+        assert (proj.surface_target[9, :, 27:38] > 0.5).sum() > 150
+
+
+def test_round7_validity_aware_normals_near_mesh_holes() -> None:
+    from ink3d.tifxyz_projector import compute_grid_normals
+
+    gy = np.arange(0, 10, dtype=np.float32)
+    gx = np.arange(0, 10, dtype=np.float32)
+    vv, uu = np.meshgrid(gy * 4.0, gx * 4.0, indexing="ij")
+    sx = uu.copy()
+    sz = vv.copy()
+    sy = np.full_like(sx, 32.0)
+    valid = np.ones_like(sx, dtype=bool)
+    # Plant a realistic tifxyz tear/hole on columns >= 6 filled with (0, 0, 0)
+    valid[:, 6:] = False
+    sx[:, 6:] = 0.0
+    sy[:, 6:] = 0.0
+    sz[:, 6:] = 0.0
+
+    surface = TifXYZSurface(
+        x=sx, y=sy, z=sz, valid=valid, scale_y=0.25, scale_x=0.25,
+        bbox_xyz=((0.0, 32.0, 0.0), (20.0, 32.0, 36.0)), meta={"scale": [0.25, 0.25]},
+    )
+    nx, ny, nz = compute_grid_normals(surface)
+    # Right at the tear boundary col=5, normal MUST still be strictly vertical (|ny|==1, nx==nz==0)
+    assert np.all(np.abs(ny[1:-1, 5]) > 0.999)
+    assert np.all(np.abs(nx[1:-1, 5]) < 1e-4)
+    assert np.all(np.abs(nz[1:-1, 5]) < 1e-4)
+    assert np.all(ny[:, 6:] == 0.0)
+
+
+def test_round7_exact_tie_aware_roc_auc_and_step_ap() -> None:
+    from ink3d.train import fast_pr_auc, fast_roc_auc
+
+    # 1. All-tied scores MUST yield exact 0.5 ROC-AUC and base-rate 0.5 AP
+    yt = np.array([1.0, 0.0, 1.0, 0.0], dtype=np.float32)
+    ys_tied = np.array([0.5, 0.5, 0.5, 0.5], dtype=np.float32)
+    assert fast_roc_auc(yt, ys_tied) == pytest.approx(0.5, abs=1e-6)
+    assert fast_pr_auc(yt, ys_tied) == pytest.approx(0.5, abs=1e-6)
+
+    # 2. Partial ties: [0.9 -> 1], [0.5 -> {0, 1}], [0.1 -> 0]
+    ys_partial = np.array([0.9, 0.5, 0.5, 0.1], dtype=np.float32)
+    assert fast_roc_auc(yt, ys_partial) == pytest.approx(0.875, abs=1e-6)
+    assert fast_pr_auc(yt, ys_partial) == pytest.approx(0.5 * 1.0 + 0.5 * (2.0 / 3.0), abs=1e-6)
+
+
+def test_round7_per_example_loss_normalization_curated_and_hard_neg() -> None:
+    loss_fn = Ink3DMultiTaskLoss(
+        pos_weight=1.0, focal_gamma=0.0, tversky_alpha=0.60, tversky_beta=0.40,
+        edge_grad_weight=0.0, calibrate_targets=True, low_floor=0.28, high_ceil=0.64,
+    )
+    # Sample 0: 512 supervised voxels; Sample 1: only 8 supervised voxels (64x denser vs sparser!)
+    logits = torch.zeros(2, 1, 8, 8, 8, requires_grad=True)
+    target = torch.zeros(2, 1, 8, 8, 8)
+    mask = torch.zeros(2, 1, 8, 8, 8)
+    mask[0] = 1.0
+    target[0, :, :4, :, :] = 1.0
+    mask[1, :, :2, :2, :2] = 1.0
+    target[1, :, :1, :2, :2] = 1.0
+    with torch.no_grad():
+        logits[0].fill_(0.0)
+        logits[1].fill_(3.0)  # deliberately higher error on sample 1
+
+    tot_batch, _ = loss_fn({"ink_logits": logits}, target, mask)
+    tot_0, _ = loss_fn({"ink_logits": logits[0:1]}, target[0:1], mask[0:1])
+    tot_1, _ = loss_fn({"ink_logits": logits[1:2]}, target[1:2], mask[1:2])
+    assert float(tot_batch.detach()) == pytest.approx(0.5 * (float(tot_0.detach()) + float(tot_1.detach())), rel=1e-4)
+
+    # Pure negative hard-negative cube: Tversky must be 0.0 (no saturation), BCE finite & non-zero
+    neg_logits = torch.full((1, 1, 8, 8, 8), -1.0, requires_grad=True)
+    neg_target = torch.zeros(1, 1, 8, 8, 8)
+    neg_mask = torch.ones(1, 1, 8, 8, 8)
+    tot_neg, m_neg = loss_fn({"ink_logits": neg_logits}, neg_target, neg_mask)
+    tot_neg.backward()
+    assert m_neg["ink_dice"] == pytest.approx(0.0, abs=1e-6)
+    assert m_neg["ink_bce"] > 0.0
+    assert neg_logits.grad is not None and torch.isfinite(neg_logits.grad).all()
+
+    # is_curated=True bypasses teacher calibration floor/mid-weight
+    mid_logits = torch.zeros(1, 1, 4, 4, 4)
+    mid_target = torch.full((1, 1, 4, 4, 4), 0.25)  # below low_floor=0.28 -> calibrated to 0.0 unless curated
+    mid_mask = torch.ones(1, 1, 4, 4, 4)
+    _, m_soft = loss_fn({"ink_logits": mid_logits}, mid_target, mid_mask, is_curated=torch.tensor([False]))
+    _, m_cur = loss_fn({"ink_logits": mid_logits}, mid_target, mid_mask, is_curated=torch.tensor([True]))
+    # At logits=0, BCE(0, y) is ln(2) for any y when pw=1, so test with logits=+2 where target=0 vs target=0.25 differ!
+    pos_logits = torch.full((1, 1, 4, 4, 4), 2.0)
+    _, m_soft2 = loss_fn({"ink_logits": pos_logits}, mid_target, mid_mask, is_curated=torch.tensor([False]))
+    _, m_cur2 = loss_fn({"ink_logits": pos_logits}, mid_target, mid_mask, is_curated=torch.tensor([True]))
+    assert m_soft2["ink_bce"] > m_cur2["ink_bce"] + 0.1
+
+
+def test_round7_frozen_backbone_prefix_stays_eval_during_partial_unfreeze() -> None:
+    class _DummyStage(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.conv = torch.nn.Conv3d(4, 4, 1)
+
+    class _DummyDownProj(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.skip_channels = (8, 16, 32)
+            self.stages = torch.nn.ModuleList([_DummyStage() for _ in range(4)])
+
+    class _DummyBlock(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.lin = torch.nn.Linear(64, 64)
+
+    class _DummyBackbone(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.embed_dim = 64
+            self.patch_size = (8, 8, 8)
+            self.down_projection = _DummyDownProj()
+            self.blocks = torch.nn.ModuleList([_DummyBlock() for _ in range(4)])
+            self.rope_embed = torch.nn.Linear(3, 3)
+            self.norm = torch.nn.LayerNorm(64)
+            self.return_embed_skips = True
+
+    cfg = DinovolInkConfig(dinovol_model_config={}, decoder_channels=(32, 24, 16, 8), crop_size=(32, 32, 32), grad_checkpoint=False)
+    bb = _DummyBackbone()
+    model = DinovolInkUNet3D(cfg, backbone=bb)
+    model.set_backbone_trainable(freeze_all=True, unfreeze_last_blocks=2)
+    model.train()
+
+    assert model.backbone.rope_embed.training is False
+    assert model.backbone.blocks[0].training is False
+    assert model.backbone.blocks[1].training is False
+    assert model.backbone.blocks[2].training is True
+    assert model.backbone.blocks[3].training is True
+    assert model.backbone.down_projection.stages[0].training is False
+    assert model.backbone.down_projection.stages[1].training is False
+    assert model.backbone.down_projection.stages[2].training is True
+    assert model.backbone.down_projection.stages[3].training is True
+
+
+def test_round7_dataset_rng_explicit_surf_mask_and_strict_ledger(tmp_path: Path) -> None:
+    from ink3d.train import ShardCubeDataset
+
+    shards_dir = tmp_path / "shards"
+    shards_dir.mkdir()
+    rng = np.random.default_rng(5)
+    regions = []
+    for i, sid in enumerate(("PHerc0139", "PHerc0814")):
+        ct = rng.integers(20, 240, size=(32, 32, 32), dtype=np.uint8)
+        surf = np.zeros((32, 32, 32), dtype=np.uint8)
+        surf[:, 15:17, :] = 255
+        surf_m = np.full((32, 32, 32), 255, dtype=np.uint8)  # explicit full surface mask even though surf < 8%!
+        ink = np.zeros((32, 32, 32), dtype=np.uint8)
+        ink[8:24, 15:17, 8:24] = 255
+        mask = np.zeros((32, 32, 32), dtype=np.uint8)
+        mask[:, 15:17, :] = 255
+        off = np.zeros((32, 32, 32), dtype=np.uint8)
+        fname = f"{sid}_v0_s0_z{i*32}_y0_x0_c32.npz"
+        np.savez_compressed(
+            shards_dir / fname, ct=ct, ink_target=ink, ink_mask=mask,
+            surface_target=surf, surface_mask=surf_m, offsheet_neg_mask=off,
+            is_curated=np.bool_(True), pixel_size_um=np.float32(9.362),
+        )
+        regions.append({
+            "cube_id": fname[:-4], "scroll_id": sid, "volume_id": "v0",
+            "domain": "native_9.36um_curated" if sid == "PHerc0139" else "val_native_9.36um",
+            "z0": i * 32, "z1": (i + 1) * 32, "y0": 0, "y1": 32, "x0": 0, "x1": 32, "pixel_size_um": 9.362,
+        })
+
+    ds = ShardCubeDataset([shards_dir / f"{regions[0]['cube_id']}.npz"], crop_size=32, augment=True, seed=99)
+    ds.set_epoch(1)
+    s1 = ds[0]
+    ds.set_epoch(2)
+    s2 = ds[0]
+    assert bool(s1["is_curated"].item()) is True
+    assert float(s1["surface_mask"].mean()) == pytest.approx(1.0)
+    assert not torch.equal(s1["ct"], s2["ct"])
+
+    # Strict ledger enforcement: omit second shard from ledger -> train_model MUST refuse!
+    bad_ledger = tmp_path / "incomplete_ledger.json"
+    bad_ledger.write_text(json.dumps({"regions": [regions[0]]}), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="missing from audited ledger"):
+        train_model(
+            shards_dir=shards_dir, out_dir=tmp_path / "ckpt_fail", ledger_path=bad_ledger,
+            val_scrolls=["PHerc0814"], crop_size=32, base_channels=8, epochs=1,
+            batch_size=1, grad_accum=1, num_workers=0, use_amp=False, device_str="cpu",
+        )
+
+
+def test_round7_catalog_zero_gp_and_w044_holdout() -> None:
+    cat_path = Path(__file__).resolve().parents[1] / "manifests" / "curated_native_v7_catalog.json"
+    cat = json.loads(cat_path.read_text(encoding="utf-8"))
+    reserved_scrolls, _ = load_reserved_rules()
+    sources = cat["sources"]
+    assert len(sources) == 15
+    domains = {s["domain"] for s in sources}
+    assert "native_9.36um_curated" in domains
+    assert "native_8.64um_consensus" in domains
+    assert "val_native_8.64um_blind" in domains
+    assert "val_l2_curated" in domains
+    w044_splits = []
+    for s in sources:
+        assert s["scroll_id"] not in reserved_scrolls, f"GP scroll leaked into catalog: {s['scroll_id']}"
+        for g in s["paired_segments"]:
+            if g["segment_id"] == "20260115000000":
+                w044_splits.append((s["scroll_id"], s["volume_id"], g["split"]))
+    assert len(w044_splits) == 2
+    assert all(sp == "val_transfer" for _, _, sp in w044_splits)
+
+
+def test_round7_unbiased_depth_profile_and_local_tile_auc() -> None:
+    import sys
+
+    scripts_dir = str(Path(__file__).resolve().parents[1] / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    from eval_flattened_letters import compute_local_tile_roc_auc, compute_normal_depth_profile
+
+    # 1. Random noise volume -> unbiased same-position contrast must be ~1.0x (not biased 1.25x!)
+    rng = np.random.default_rng(42)
+    H, W = 128, 128
+    noise_vol = rng.integers(0, 256, size=(24, H, W), dtype=np.uint8)
+    yy, xx = np.meshgrid(np.arange(H, dtype=np.float32), np.arange(W, dtype=np.float32), indexing="ij")
+    zz = np.full_like(yy, 12.0)
+    ok = np.ones((H, W), dtype=bool)
+    nx = np.zeros_like(yy)
+    ny = np.zeros_like(yy)
+    nz = np.ones_like(yy)
+    pos_m = np.zeros((H, W), dtype=bool)
+    pos_m[20:108, 20:108] = (xx[20:108, 20:108] % 4) < 2
+    neg_m = ok & (~pos_m)
+
+    prof_noise = compute_normal_depth_profile(noise_vol, (0, 0, 0), xx, yy, zz, nx, ny, nz, ok, pos_m, neg_m)
+    assert 0.90 <= prof_noise["unbiased_same_pos_contrast"] <= 1.10
+
+    # 2. Sharp recto signal centered strictly at z=12 -> peak_offset=0.0, tight FWHM <= 2.0, contrast > 10x
+    sharp_vol = np.full((24, H, W), 5, dtype=np.uint8)
+    sharp_vol[12, pos_m] = 240
+    sharp_vol[11, pos_m] = 90
+    sharp_vol[13, pos_m] = 90
+    prof_sharp = compute_normal_depth_profile(sharp_vol, (0, 0, 0), xx, yy, zz, nx, ny, nz, ok, pos_m, neg_m)
+    assert prof_sharp["depth_peak_offset_vox"] == pytest.approx(0.0, abs=0.01)
+    assert prof_sharp["depth_fwhm_vox"] <= 2.0
+    assert prof_sharp["unbiased_same_pos_contrast"] > 10.0
+
+    # 3. Local 64x64 tile ROC-AUC on crisp strokes
+    gt = pos_m.astype(np.float32)
+    pred = np.where(pos_m, 0.85, 0.10).astype(np.float32)
+    l_auc, n_tiles = compute_local_tile_roc_auc(gt, pred, ok, tile_size=64, min_class_px=64)
+    assert n_tiles == 4
+    assert l_auc == pytest.approx(1.0, abs=1e-6)

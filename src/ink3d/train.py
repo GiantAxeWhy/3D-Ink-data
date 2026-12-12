@@ -42,31 +42,45 @@ def seed_everything(seed: int) -> None:
 
 
 def fast_roc_auc(y_true: np.ndarray, y_score: np.ndarray) -> float:
+    """Exact tie-aware ROC-AUC matching scikit-learn (groups identical score ties)."""
     if y_true.size == 0:
         return 0.5
-    order = np.argsort(y_score)[::-1]
-    y = y_true[order]
-    pos = float(y.sum())
-    neg = float(y.size - pos)
+    y_bin = (y_true >= 0.5).astype(np.float64, copy=False)
+    pos = float(y_bin.sum())
+    neg = float(y_bin.size - pos)
     if pos == 0.0 or neg == 0.0:
         return 0.5
-    tps = np.cumsum(y)
-    fps = np.cumsum(1.0 - y)
-    return float(np.trapezoid(tps / pos, fps / neg))
+    order = np.argsort(y_score, kind="mergesort")[::-1]
+    scores_sorted = y_score[order]
+    y_sorted = y_bin[order]
+    tps = np.cumsum(y_sorted)
+    fps = np.cumsum(1.0 - y_sorted)
+    distinct = np.flatnonzero(np.diff(scores_sorted))
+    thr_idxs = np.r_[distinct, y_sorted.size - 1]
+    tpr = np.r_[0.0, tps[thr_idxs] / pos]
+    fpr = np.r_[0.0, fps[thr_idxs] / neg]
+    return float(np.trapezoid(tpr, fpr))
 
 
 def fast_pr_auc(y_true: np.ndarray, y_score: np.ndarray) -> float:
+    """Exact step-function Average Precision (AP) matching sklearn.metrics.average_precision_score."""
     if y_true.size == 0:
         return 0.0
-    order = np.argsort(y_score)[::-1]
-    y = y_true[order]
-    pos = float(y.sum())
+    y_bin = (y_true >= 0.5).astype(np.float64, copy=False)
+    pos = float(y_bin.sum())
     if pos == 0.0:
         return 0.0
-    tps = np.cumsum(y)
-    prec = tps / np.arange(1, y.size + 1, dtype=np.float64)
-    rec = tps / pos
-    return float(np.trapezoid(prec, rec))
+    order = np.argsort(y_score, kind="mergesort")[::-1]
+    scores_sorted = y_score[order]
+    y_sorted = y_bin[order]
+    tps = np.cumsum(y_sorted)
+    distinct = np.flatnonzero(np.diff(scores_sorted))
+    thr_idxs = np.r_[distinct, y_sorted.size - 1]
+    tp_d = tps[thr_idxs]
+    prec = tp_d / (thr_idxs.astype(np.float64) + 1.0)
+    rec = tp_d / pos
+    rec_prev = np.r_[0.0, rec[:-1]]
+    return float(np.sum((rec - rec_prev) * prec))
 
 
 def best_threshold_f1(y_true: np.ndarray, y_score: np.ndarray) -> tuple[float, float]:
@@ -101,42 +115,60 @@ class ShardCubeDataset(Dataset):
         self.crop_size = crop_size
         self.normalization_scheme = normalization_scheme
         self.augment = augment
-        self.rng = np.random.default_rng(seed)
+        self.base_seed = int(seed)
+        self.epoch = 0
+
+    def set_epoch(self, epoch: int) -> None:
+        self.epoch = int(epoch)
 
     def __len__(self) -> int:
         return len(self.shard_paths)
 
-    def _random_subcrop(self, arrays: list[np.ndarray], size: int) -> list[np.ndarray]:
+    def _item_rng(self, idx: int) -> np.random.Generator:
+        wi = torch.utils.data.get_worker_info()
+        worker_id = int(wi.id) if wi is not None else 0
+        seq = np.random.SeedSequence([self.base_seed, self.epoch, worker_id, int(idx)])
+        return np.random.default_rng(seq)
+
+    def _random_subcrop(self, arrays: list[np.ndarray], size: int, rng: np.random.Generator) -> list[np.ndarray]:
         D, H, W = arrays[0].shape
         if D == size and H == size and W == size:
             return arrays
         if D < size or H < size or W < size:
             raise ValueError(f"Shard shape {(D, H, W)} smaller than requested crop_size={size}")
-        z0 = int(self.rng.integers(0, D - size + 1)) if self.augment else (D - size) // 2
-        y0 = int(self.rng.integers(0, H - size + 1)) if self.augment else (H - size) // 2
-        x0 = int(self.rng.integers(0, W - size + 1)) if self.augment else (W - size) // 2
+        z0 = int(rng.integers(0, D - size + 1)) if self.augment else (D - size) // 2
+        y0 = int(rng.integers(0, H - size + 1)) if self.augment else (H - size) // 2
+        x0 = int(rng.integers(0, W - size + 1)) if self.augment else (W - size) // 2
         return [a[z0 : z0 + size, y0 : y0 + size, x0 : x0 + size] for a in arrays]
 
     def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
+        rng = self._item_rng(idx)
         with np.load(self.shard_paths[idx]) as data:
             ct_raw = data["ct"]
             ink_t = data["ink_target"].astype(np.float32) / 255.0
             ink_m = data["ink_mask"].astype(np.float32) / 255.0
             surf_t = data["surface_target"].astype(np.float32) / 255.0
             off_m = data["offsheet_neg_mask"].astype(np.float32)
+            has_explicit_surf_m = "surface_mask" in data.files
+            surf_m_explicit = data["surface_mask"].astype(np.float32) if has_explicit_surf_m else None
+            if surf_m_explicit is not None and surf_m_explicit.max() > 1.0:
+                surf_m_explicit = surf_m_explicit / 255.0
+            is_curated = bool(np.asarray(data["is_curated"]).item()) if "is_curated" in data.files else False
 
         arrays = [ct_raw, ink_t, ink_m, surf_t, off_m]
+        if surf_m_explicit is not None:
+            arrays.append(surf_m_explicit)
         if self.crop_size is not None:
-            arrays = self._random_subcrop(arrays, self.crop_size)
-        ct_raw, ink_t, ink_m, surf_t, off_m = arrays
-
-        # Masked surface supervision: whole-volume surface predictions cover >8% of voxels;
-        # single-sheet tifxyz-only shards cover ~2-4% and must ONLY supervise within ink_mask > 0
-        # so other unlabeled papyrus wraps are never falsely penalized as 0.
-        if float((surf_t >= 0.5).mean()) > 0.08:
-            surf_m = np.ones_like(surf_t, dtype=np.float32)
+            arrays = self._random_subcrop(arrays, self.crop_size, rng)
+        if surf_m_explicit is not None:
+            ct_raw, ink_t, ink_m, surf_t, off_m, surf_m = arrays
         else:
-            surf_m = (ink_m > 0.05).astype(np.float32)
+            ct_raw, ink_t, ink_m, surf_t, off_m = arrays
+            # Legacy fallback when shard did not store explicit surface_mask
+            if float((surf_t >= 0.5).mean()) > 0.08:
+                surf_m = np.ones_like(surf_t, dtype=np.float32)
+            else:
+                surf_m = (ink_m > 0.05).astype(np.float32)
 
         # Explicit negative mask for exterior masked air / near-zero voids
         air_m = ((ct_raw <= 3) & (ink_m < 0.05) & (surf_t < 0.2)).astype(np.float32)
@@ -149,7 +181,7 @@ class ShardCubeDataset(Dataset):
         if self.augment:
             # Random 3D axis flips
             for axis in (0, 1, 2):
-                if self.rng.random() < 0.5:
+                if rng.random() < 0.5:
                     ct_norm = np.flip(ct_norm, axis=axis)
                     ink_t = np.flip(ink_t, axis=axis)
                     ink_m = np.flip(ink_m, axis=axis)
@@ -159,9 +191,9 @@ class ShardCubeDataset(Dataset):
                     air_m = np.flip(air_m, axis=axis)
 
             # Random 90-degree rotation in a randomly chosen plane
-            k = int(self.rng.integers(0, 4))
+            k = int(rng.integers(0, 4))
             if k > 0:
-                plane = ((0, 1), (0, 2), (1, 2))[int(self.rng.integers(0, 3))]
+                plane = ((0, 1), (0, 2), (1, 2))[int(rng.integers(0, 3))]
                 ct_norm = np.rot90(ct_norm, k=k, axes=plane)
                 ink_t = np.rot90(ink_t, k=k, axes=plane)
                 ink_m = np.rot90(ink_m, k=k, axes=plane)
@@ -171,20 +203,20 @@ class ShardCubeDataset(Dataset):
                 air_m = np.rot90(air_m, k=k, axes=plane)
 
             # NaN-safe intensity contrast/shift/noise jitter (works for both [0,1] and signed robust z-scores)
-            if self.rng.random() < 0.65:
-                gain = float(self.rng.uniform(0.88, 1.12))
-                bias = float(self.rng.uniform(-0.08, 0.08))
+            if rng.random() < 0.65:
+                gain = float(rng.uniform(0.88, 1.12))
+                bias = float(rng.uniform(-0.08, 0.08))
                 if self.normalization_scheme == "percentile":
-                    gamma = float(self.rng.uniform(0.85, 1.18))
+                    gamma = float(rng.uniform(0.85, 1.18))
                     ct_norm = np.clip((np.clip(ct_norm, 0.0, 1.0) ** gamma) * gain + bias, 0.0, 1.0)
                 else:
                     ct_norm = np.clip(ct_norm * gain + bias, -10.0, 10.0).astype(np.float32)
-            if self.rng.random() < 0.4:
-                sigma = float(self.rng.uniform(0.01, 0.05))
-                ct_norm = (ct_norm + self.rng.normal(0.0, sigma, size=ct_norm.shape)).astype(np.float32)
+            if rng.random() < 0.4:
+                sigma = float(rng.uniform(0.01, 0.05))
+                ct_norm = (ct_norm + rng.normal(0.0, sigma, size=ct_norm.shape)).astype(np.float32)
             # Fast zero-dependency 3D PSF blur / unsharp jitter bridging pooled 9.6um L2 <-> native 8.64/9.36um ESRF physics
-            if self.rng.random() < 0.30:
-                w = float(self.rng.uniform(0.12, 0.28))
+            if rng.random() < 0.30:
+                w = float(rng.uniform(0.12, 0.28))
                 c = 1.0 - 2.0 * w
                 b = ct_norm.copy()
                 b[1:-1] = c * ct_norm[1:-1] + w * (ct_norm[:-2] + ct_norm[2:])
@@ -192,10 +224,10 @@ class ShardCubeDataset(Dataset):
                 b2[:, 1:-1] = c * b[:, 1:-1] + w * (b[:, :-2] + b[:, 2:])
                 b3 = b2.copy()
                 b3[:, :, 1:-1] = c * b2[:, :, 1:-1] + w * (b2[:, :, :-2] + b2[:, :, 2:])
-                if self.rng.random() < 0.5:
+                if rng.random() < 0.5:
                     ct_norm = b3.astype(np.float32, copy=False)
                 else:
-                    alpha = float(self.rng.uniform(0.25, 0.65))
+                    alpha = float(rng.uniform(0.25, 0.65))
                     ct_norm = np.clip(ct_norm + alpha * (ct_norm - b3), -10.0, 10.0).astype(np.float32)
 
         return {
@@ -206,6 +238,7 @@ class ShardCubeDataset(Dataset):
             "surface_mask": torch.from_numpy(np.ascontiguousarray(surf_m)).unsqueeze(0),
             "offsheet_neg_mask": torch.from_numpy(np.ascontiguousarray(off_m)).unsqueeze(0),
             "air_neg_mask": torch.from_numpy(np.ascontiguousarray(air_m)).unsqueeze(0),
+            "is_curated": torch.tensor(is_curated, dtype=torch.bool),
         }
 
 
@@ -267,18 +300,25 @@ def train_model(
     seed: int = 42,
     use_amp: bool = True,
     scroll_balanced: bool = False,
+    domain_weights: dict[str, float] | None = None,
     reset_optimizer: bool = False,
     loss_kwargs: dict[str, Any] | None = None,
     device_str: str | None = None,
 ) -> Path:
-    """Run full training loop with compliance gate, EMA, cosine LR, and cross-scroll AUC selection."""
+    """Run full training loop with compliance gate, EMA, cosine LR, and cross-scroll/domain AUC selection."""
     seed_everything(seed)
     validate_crop_physical_size((crop_size, crop_size, crop_size), max_pixel_size_um)
 
+    ledger_meta_by_stem: dict[str, dict[str, Any]] = {}
     if ledger_path is not None and ledger_path.exists():
         count, violations = audit_ledger_file(ledger_path)
         if violations:
             raise RuntimeError(f"Refusing to train — compliance audit FAILED: {violations[:3]}")
+        ledger_raw = json.loads(ledger_path.read_text(encoding="utf-8"))
+        for r in ledger_raw.get("regions", []):
+            cid = str(r.get("cube_id") or Path(str(r.get("shard_file", ""))).stem)
+            if cid:
+                ledger_meta_by_stem[cid] = r
         print(f"Compliance pre-flight PASSED ({count} audited training cubes, 0 violations).", flush=True)
 
     device = torch.device(device_str or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -296,6 +336,7 @@ def train_model(
             rck = torch.load(resume_path, map_location="cpu", weights_only=False)
             dcfg = DinovolInkConfig.from_dict(rck["model_config"])
             dcfg.grad_checkpoint = grad_checkpoint
+            dcfg.crop_size = (crop_size, crop_size, crop_size)
             model: torch.nn.Module = DinovolInkUNet3D(dcfg)
             model.set_backbone_trainable(
                 freeze_all=freeze_backbone,
@@ -342,6 +383,13 @@ def train_model(
     )
 
     train_shards, val_shards = split_shards_by_scroll(shards_dir, set(val_scrolls or []))
+    if ledger_meta_by_stem:
+        unaudited = [p.name for p in (train_shards + val_shards) if p.stem not in ledger_meta_by_stem]
+        if unaudited:
+            raise RuntimeError(
+                f"Refusing to train — {len(unaudited)} shard(s) in {shards_dir} are missing from audited "
+                f"ledger {ledger_path}: {unaudited[:5]}"
+            )
     print(f"Device={device} | train_shards={len(train_shards)} | val_shards={len(val_shards)}", flush=True)
 
     train_ds = ShardCubeDataset(
@@ -351,7 +399,23 @@ def train_model(
         val_shards, crop_size=crop_size, normalization_scheme=norm_scheme, augment=False, seed=seed + 1
     )
 
-    if scroll_balanced and len(train_shards) > 1:
+    if domain_weights and ledger_meta_by_stem and len(train_shards) > 1:
+        dom_counts: dict[str, int] = {}
+        shard_doms: list[str] = []
+        for sp in train_shards:
+            dom = str(ledger_meta_by_stem.get(sp.stem, {}).get("domain", sp.name.split("_")[0]))
+            shard_doms.append(dom)
+            dom_counts[dom] = dom_counts.get(dom, 0) + 1
+        # Target weight per domain divided by its count, capped so tiny sets never over-repeat > 8x average
+        raw_w = [float(domain_weights.get(d, 1.0)) / float(dom_counts[d]) for d in shard_doms]
+        mean_w = float(np.mean(raw_w))
+        weights = [min(w, mean_w * 8.0) for w in raw_w]
+        sampler = WeightedRandomSampler(weights=weights, num_samples=len(train_shards), replacement=True)
+        train_loader = DataLoader(
+            train_ds, batch_size=batch_size, sampler=sampler, num_workers=num_workers, pin_memory=(device.type == "cuda")
+        )
+        print(f"Using domain-balanced sampling across {len(dom_counts)} domains: {dom_counts}", flush=True)
+    elif scroll_balanced and len(train_shards) > 1:
         scroll_counts: dict[str, int] = {}
         for sp in train_shards:
             sc_key = sp.name.split("_")[0]
@@ -459,10 +523,13 @@ def train_model(
         )
 
     for epoch in range(start_epoch, epochs + 1):
+        train_ds.set_epoch(epoch)
         model.train()
         optimizer.zero_grad(set_to_none=True)
         train_loss_sum = 0.0
         n_batches = 0
+        total_loader_steps = len(train_loader)
+        rem_steps = total_loader_steps % grad_accum
 
         for step_idx, batch in enumerate(train_loader, start=1):
             ct = batch["ct"].to(device, non_blocking=True)
@@ -472,7 +539,9 @@ def train_model(
             surf_m = batch["surface_mask"].to(device, non_blocking=True)
             off_m = batch["offsheet_neg_mask"].to(device, non_blocking=True)
             air_m = batch["air_neg_mask"].to(device, non_blocking=True)
+            is_cur = batch["is_curated"].to(device, non_blocking=True)
 
+            window_size = rem_steps if (rem_steps != 0 and step_idx > total_loader_steps - rem_steps) else grad_accum
             with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=amp_enabled):
                 outputs = model(ct)
                 loss, _ = criterion(
@@ -483,14 +552,15 @@ def train_model(
                     offsheet_neg_mask=off_m,
                     surface_mask=surf_m,
                     air_neg_mask=air_m,
+                    is_curated=is_cur,
                 )
-                scaled_loss = loss / grad_accum
+                scaled_loss = loss / float(window_size)
 
             scaler.scale(scaled_loss).backward()
             train_loss_sum += float(loss.detach().item())
             n_batches += 1
 
-            if step_idx % grad_accum == 0 or step_idx == len(train_loader):
+            if step_idx % grad_accum == 0 or step_idx == total_loader_steps:
                 scaler.unscale_(optimizer)
                 torch.nn.utils.clip_grad_norm_([p for p in model.parameters() if p.requires_grad], max_norm=2.0)
                 scaler.step(optimizer)
@@ -500,13 +570,15 @@ def train_model(
                 update_ema(ema_model, model, decay=min(ema_decay, 1.0 - 1.0 / (global_step + 10.0)))
                 global_step += 1
 
-        # Cross-scroll validation using EMA weights (tracks per-scroll & overall metrics)
+        # Cross-scroll & per-domain validation using EMA weights
         ema_model.eval()
         val_loss_sum = 0.0
         all_gt: list[np.ndarray] = []
         all_pr: list[np.ndarray] = []
         by_scroll_gt: dict[str, list[np.ndarray]] = {}
         by_scroll_pr: dict[str, list[np.ndarray]] = {}
+        by_domain_gt: dict[str, list[np.ndarray]] = {}
+        by_domain_pr: dict[str, list[np.ndarray]] = {}
         surf_inter = 0.0
         surf_denom = 0.0
         off_sum = 0.0
@@ -521,6 +593,7 @@ def train_model(
                 surf_m = batch["surface_mask"].to(device, non_blocking=True)
                 off_m = batch["offsheet_neg_mask"].to(device, non_blocking=True)
                 air_m = batch["air_neg_mask"].to(device, non_blocking=True)
+                is_cur = batch["is_curated"].to(device, non_blocking=True)
 
                 with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=amp_enabled):
                     outputs = ema_model(ct)
@@ -532,6 +605,7 @@ def train_model(
                         offsheet_neg_mask=off_m,
                         surface_mask=surf_m,
                         air_neg_mask=air_m,
+                        is_curated=is_cur,
                     )
                 val_loss_sum += float(vloss.item())
 
@@ -543,9 +617,14 @@ def train_model(
                     p_sub = ink_p[on][::4]
                     all_gt.append(g_sub)
                     all_pr.append(p_sub)
-                    sc_name = val_shards[val_idx].name.split("_")[0]
+                    sp_val = val_shards[val_idx]
+                    sc_name = sp_val.name.split("_")[0]
                     by_scroll_gt.setdefault(sc_name, []).append(g_sub)
                     by_scroll_pr.setdefault(sc_name, []).append(p_sub)
+                    dom_name = str(ledger_meta_by_stem.get(sp_val.stem, {}).get("domain", ""))
+                    if dom_name:
+                        by_domain_gt.setdefault(dom_name, []).append(g_sub)
+                        by_domain_pr.setdefault(dom_name, []).append(p_sub)
 
                 off = off_m.squeeze().cpu().numpy() > 0.5
                 if off.any():
@@ -572,12 +651,19 @@ def train_model(
             per_scroll_auc[sc_name] = round(
                 fast_roc_auc(np.concatenate(by_scroll_gt[sc_name]), np.concatenate(by_scroll_pr[sc_name])), 4
             )
-        # Scroll-balanced macro AUC when evaluating multiple held-out scrolls
-        val_auc = (
-            float(np.mean(list(per_scroll_auc.values())))
-            if len(per_scroll_auc) > 1
-            else pooled_auc
-        )
+        per_domain_auc: dict[str, float] = {}
+        for dom_name in sorted(by_domain_gt.keys()):
+            per_domain_auc[dom_name] = round(
+                fast_roc_auc(np.concatenate(by_domain_gt[dom_name]), np.concatenate(by_domain_pr[dom_name])), 4
+            )
+        # Prefer per-domain macro AUC when multiple held-out domains exist (native 8.64/9.36 + curated L2),
+        # else scroll-balanced macro AUC.
+        if len(per_domain_auc) > 1:
+            val_auc = float(np.mean(list(per_domain_auc.values())))
+        elif len(per_scroll_auc) > 1:
+            val_auc = float(np.mean(list(per_scroll_auc.values())))
+        else:
+            val_auc = pooled_auc
 
         avg_train = train_loss_sum / max(1, n_batches)
         avg_val = val_loss_sum / max(1, len(val_loader))
@@ -592,6 +678,7 @@ def train_model(
             "val_roc_auc": round(val_auc, 5),
             "val_pooled_auc": round(pooled_auc, 5),
             "val_per_scroll_auc": per_scroll_auc,
+            "val_per_domain_auc": per_domain_auc,
             "val_pr_auc": round(val_ap, 5),
             "val_best_f1": round(val_f1, 5),
             "val_best_thr": round(val_thr, 2),
@@ -601,7 +688,7 @@ def train_model(
             "lr": cur_lr,
         }
         history.append(rec)
-        sc_str = " ".join(f"{k}={v:.4f}" for k, v in per_scroll_auc.items())
+        sc_str = " ".join(f"{k}={v:.4f}" for k, v in (per_domain_auc or per_scroll_auc).items())
         print(
             f"Epoch {epoch:03d}/{epochs:03d} | train={avg_train:.4f} | val={avg_val:.4f} | "
             f"AUC={val_auc:.4f} ({sc_str}) | AP={val_ap:.4f} | F1={val_f1:.4f}@{val_thr:.2f} | "

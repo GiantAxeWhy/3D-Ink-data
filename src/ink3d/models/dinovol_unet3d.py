@@ -278,6 +278,26 @@ class DinovolInkUNet3D(nn.Module):
         super().train(mode)
         if self._backbone_frozen:
             self.backbone.eval()
+        elif mode:
+            # Keep frozen prefix blocks/stages and RoPE coordinate jitter strictly in eval mode
+            # during partial fine-tuning so DropPath(0.3)/RoPE jitter never perturb frozen layers!
+            rope = getattr(self.backbone, "rope_embed", None)
+            if rope is not None:
+                rope.eval()
+            for blk in getattr(self.backbone, "blocks", []):
+                params = list(blk.parameters())
+                if params and not any(p.requires_grad for p in params):
+                    blk.eval()
+            dp = getattr(self.backbone, "down_projection", None)
+            if dp is not None:
+                dp_params = list(dp.parameters())
+                if dp_params and not any(p.requires_grad for p in dp_params):
+                    dp.eval()
+                elif hasattr(dp, "stages"):
+                    for st in dp.stages:
+                        st_params = list(st.parameters())
+                        if st_params and not any(p.requires_grad for p in st_params):
+                            st.eval()
         if self.dense_head is not None and self._dense_head_frozen:
             self.dense_head.eval()
         return self

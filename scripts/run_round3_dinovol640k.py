@@ -68,6 +68,11 @@ def evaluate_multiscroll(
                     ink_m = d["ink_mask"].astype(np.float32) / 255.0
                     surf_t = d["surface_target"].astype(np.float32) / 255.0
                     off_m = d["offsheet_neg_mask"].astype(np.float32)
+                    if "surface_mask" in d.files:
+                        sm_raw = d["surface_mask"].astype(np.float32)
+                        sm = (sm_raw > 127.5) if sm_raw.max() > 1.0 else (sm_raw > 0.5)
+                    else:
+                        sm = np.ones_like(surf_t, dtype=bool) if (surf_t >= 0.5).mean() > 0.08 else (ink_m > 0.05)
 
                 x = torch.from_numpy(ct).unsqueeze(0).unsqueeze(0).to(device)
                 with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=amp_enabled):
@@ -75,7 +80,6 @@ def evaluate_multiscroll(
                     ink_p = torch.sigmoid(out["ink_logits"]).float().squeeze().cpu().numpy()
                     surf_p = torch.sigmoid(out["surface_logits"]).float().squeeze().cpu().numpy()
 
-                sm = np.ones_like(surf_t, dtype=bool) if (surf_t >= 0.5).mean() > 0.08 else (ink_m > 0.05)
                 sp, sg = surf_p >= 0.5, surf_t >= 0.5
                 surf_inter += float((sp & sg & sm).sum())
                 surf_denom += float((sp & sm).sum() + (sg & sm).sum())

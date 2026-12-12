@@ -76,6 +76,24 @@ class Ink3DMultiTaskLoss(nn.Module):
         self.air_neg_weight = air_neg_weight
         self.surface_loss_weight = surface_loss_weight
 
+    @staticmethod
+    def _masked_batch_mean(
+        loss_per_voxel: torch.Tensor,
+        mask: torch.Tensor,
+    ) -> torch.Tensor:
+        """Normalize masked loss per sample `[B]` before averaging across valid batch items.
+
+        Prevents dense multi-sheet cubes (e.g. PHercParis4, ~1.6M supervised voxels) from
+        outweighing sparse single-sheet native cubes (~170k voxels) by 10x when batch_size >= 2.
+        """
+        dims = tuple(range(1, loss_per_voxel.ndim))
+        m_sum = mask.sum(dim=dims)
+        valid = m_sum > 0
+        if not torch.any(valid):
+            return loss_per_voxel.sum() * 0.0
+        per_sample = (loss_per_voxel * mask).sum(dim=dims) / m_sum.clamp_min(1.0)
+        return per_sample[valid].mean()
+
     def forward(
         self,
         outputs: dict[str, torch.Tensor],
@@ -85,39 +103,54 @@ class Ink3DMultiTaskLoss(nn.Module):
         offsheet_neg_mask: torch.Tensor | None = None,
         surface_mask: torch.Tensor | None = None,
         air_neg_mask: torch.Tensor | None = None,
+        is_curated: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, dict[str, float]]:
         ink_logits = outputs["ink_logits"]
         probs = torch.sigmoid(ink_logits)
+        dims = tuple(range(1, ink_logits.ndim))
 
         # On-sheet supervised voxels (strictly ink_mask >= 0.9; off-sheet handled separately below)
         on_sheet = (ink_mask >= 0.9).to(ink_logits.dtype)
+        raw_t = ink_target.to(ink_logits.dtype)
         if self.calibrate_targets:
-            target, conf_w = calibrate_ink_targets(
-                ink_target.to(ink_logits.dtype),
+            cal_t, conf_w = calibrate_ink_targets(
+                raw_t,
                 low_floor=self.low_floor,
                 high_ceil=self.high_ceil,
                 mid_weight=self.mid_weight,
             )
-            eff_mask = on_sheet * conf_w
+            if is_curated is not None:
+                cur_view = is_curated.to(device=ink_logits.device, dtype=torch.bool).view(-1, *([1] * (ink_logits.ndim - 1)))
+                target = torch.where(cur_view, raw_t, cal_t)
+                eff_mask = torch.where(cur_view, on_sheet, on_sheet * conf_w)
+            else:
+                target = cal_t
+                eff_mask = on_sheet * conf_w
         else:
-            target = ink_target.to(ink_logits.dtype)
+            target = raw_t
             eff_mask = on_sheet
-        eff_sum = eff_mask.sum().clamp_min(1.0)
 
-        # Focal-weighted BCE strictly on calibrated supervised on-sheet voxels
+        # Per-example normalized Focal-weighted BCE strictly on calibrated supervised on-sheet voxels
         pw = torch.tensor(self.pos_weight, device=ink_logits.device, dtype=ink_logits.dtype)
         bce_raw = F.binary_cross_entropy_with_logits(ink_logits, target, pos_weight=pw, reduction="none")
         if self.focal_gamma > 0.0:
             focal_w = torch.abs(probs.detach() - target).pow(self.focal_gamma)
             bce_raw = bce_raw * (0.25 + 0.75 * focal_w)
-        ink_bce = (bce_raw * eff_mask).sum() / eff_sum
+        ink_bce = self._masked_batch_mean(bce_raw, eff_mask)
 
-        # Soft Tversky / Dice over calibrated clean on-sheet targets
-        # (alpha=beta=0.50 reduces identically to Soft-Dice; alpha>beta penalizes intra-letter FPs harder)
-        tp = (probs * target * eff_mask).sum()
-        fp = (probs * (1.0 - target) * eff_mask).sum()
-        fn = ((1.0 - probs) * target * eff_mask).sum()
-        ink_dice = 1.0 - (tp + 1.0) / (tp + self.tversky_alpha * fp + self.tversky_beta * fn + 1.0)
+        # Per-example normalized Soft Tversky / Dice over positive-containing samples
+        # (Clean-blank hard-negative cubes with 0 positive ink are supervised via Focal-BCE so
+        # Tversky does not saturate to ~1.0 with unstable gradients on empty targets.)
+        tp_b = (probs * target * eff_mask).sum(dim=dims)
+        fp_b = (probs * (1.0 - target) * eff_mask).sum(dim=dims)
+        fn_b = ((1.0 - probs) * target * eff_mask).sum(dim=dims)
+        pos_b = (target * eff_mask).sum(dim=dims)
+        has_pos = pos_b >= 1.0
+        if torch.any(has_pos):
+            tversky_b = 1.0 - (tp_b + 1.0) / (tp_b + self.tversky_alpha * fp_b + self.tversky_beta * fn_b + 1.0)
+            ink_dice = tversky_b[has_pos].mean()
+        else:
+            ink_dice = ink_logits.sum() * 0.0
 
         total = self.ink_bce_weight * ink_bce + self.ink_dice_weight * ink_dice
         metrics: dict[str, float] = {
@@ -125,7 +158,7 @@ class Ink3DMultiTaskLoss(nn.Module):
             "ink_dice": float(ink_dice.detach().item()),
         }
 
-        # 3D masked spatial gradient loss (penalizes blobby stroke transitions & sharpens letter edges)
+        # Optional 3D masked spatial gradient loss (per-example normalized; off by default in Round 7)
         if self.edge_grad_weight > 0.0:
             dz_m = eff_mask[:, :, 1:, :, :] * eff_mask[:, :, :-1, :, :]
             dy_m = eff_mask[:, :, :, 1:, :] * eff_mask[:, :, :, :-1, :]
@@ -142,56 +175,54 @@ class Ink3DMultiTaskLoss(nn.Module):
                 (probs[:, :, :, :, 1:] - probs[:, :, :, :, :-1])
                 - (target[:, :, :, :, 1:] - target[:, :, :, :, :-1])
             )
-            edge_num = (dz_err * dz_m).sum() + (dy_err * dy_m).sum() + (dx_err * dx_m).sum()
-            edge_den = (dz_m.sum() + dy_m.sum() + dx_m.sum()).clamp_min(1.0)
-            edge_loss = edge_num / edge_den
+            edge_num_b = (dz_err * dz_m).sum(dim=dims) + (dy_err * dy_m).sum(dim=dims) + (dx_err * dx_m).sum(dim=dims)
+            edge_den_b = dz_m.sum(dim=dims) + dy_m.sum(dim=dims) + dx_m.sum(dim=dims)
+            valid_e = edge_den_b > 0
+            edge_loss = (edge_num_b[valid_e] / edge_den_b[valid_e].clamp_min(1.0)).mean() if torch.any(valid_e) else (ink_logits.sum() * 0.0)
             total = total + self.edge_grad_weight * edge_loss
             metrics["edge_grad"] = float(edge_loss.detach().item())
 
-        # Anti-bleeding penalty on adjacent off-sheet guard band (target == 0)
+        # Per-example normalized anti-bleeding penalty on adjacent off-sheet guard band (target == 0)
         if offsheet_neg_mask is not None and self.offsheet_bleed_weight > 0:
-            guard_sum = offsheet_neg_mask.sum()
-            if guard_sum > 0:
+            guard_m = offsheet_neg_mask.to(ink_logits.dtype)
+            if guard_m.sum() > 0:
                 zero_t = torch.zeros_like(ink_logits)
-                bleed_bce = (
-                    F.binary_cross_entropy_with_logits(ink_logits, zero_t, reduction="none")
-                    * offsheet_neg_mask
-                ).sum() / guard_sum.clamp_min(1.0)
+                bleed_raw = F.binary_cross_entropy_with_logits(ink_logits, zero_t, reduction="none")
+                bleed_bce = self._masked_batch_mean(bleed_raw, guard_m)
                 total = total + self.offsheet_bleed_weight * bleed_bce
                 metrics["offsheet_bleed"] = float(bleed_bce.detach().item())
 
-        # Exterior air negative supervision so empty air drops cleanly to p~0
+        # Per-example normalized exterior air negative supervision so empty air drops cleanly to p~0
         if air_neg_mask is not None and self.air_neg_weight > 0:
-            air_sum = air_neg_mask.sum()
-            if air_sum > 0:
+            air_m = air_neg_mask.to(ink_logits.dtype)
+            if air_m.sum() > 0:
                 zero_t = torch.zeros_like(ink_logits)
-                air_bce = (
-                    F.binary_cross_entropy_with_logits(ink_logits, zero_t, reduction="none")
-                    * air_neg_mask
-                ).sum() / air_sum.clamp_min(1.0)
+                air_raw = F.binary_cross_entropy_with_logits(ink_logits, zero_t, reduction="none")
+                air_bce = self._masked_batch_mean(air_raw, air_m)
                 total = total + self.air_neg_weight * air_bce
                 metrics["air_neg"] = float(air_bce.detach().item())
 
-        # Masked auxiliary recto surface supervision (never penalizes unlabeled wraps)
+        # Per-example normalized masked auxiliary recto surface supervision (never penalizes unlabeled wraps)
         if surface_target is not None and "surface_logits" in outputs and self.surface_loss_weight > 0:
             surf_logits = outputs["surface_logits"]
             surf_probs = torch.sigmoid(surf_logits)
+            surf_t = surface_target.to(surf_logits.dtype)
             if surface_mask is not None:
                 sm = surface_mask.to(surf_logits.dtype)
-                sm_sum = sm.sum().clamp_min(1.0)
-                surf_bce = (
-                    F.binary_cross_entropy_with_logits(surf_logits, surface_target, reduction="none") * sm
-                ).sum() / sm_sum
-                s_inter = (surf_probs * surface_target * sm).sum()
-                s_denom = ((surf_probs + surface_target) * sm).sum()
             else:
-                surf_bce = F.binary_cross_entropy_with_logits(surf_logits, surface_target)
-                s_inter = (surf_probs * surface_target).sum()
-                s_denom = (surf_probs + surface_target).sum()
-            surf_dice = 1.0 - (2.0 * s_inter + 1.0) / (s_denom + 1.0)
-            surf_loss = 0.5 * (surf_bce + surf_dice)
-            total = total + self.surface_loss_weight * surf_loss
-            metrics["surf_loss"] = float(surf_loss.detach().item())
+                sm = torch.ones_like(surf_logits)
+            sm_sum_b = sm.sum(dim=dims)
+            valid_s = sm_sum_b > 0
+            if torch.any(valid_s):
+                surf_bce_raw = F.binary_cross_entropy_with_logits(surf_logits, surf_t, reduction="none")
+                surf_bce = self._masked_batch_mean(surf_bce_raw, sm)
+                s_inter_b = (surf_probs * surf_t * sm).sum(dim=dims)
+                s_denom_b = ((surf_probs + surf_t) * sm).sum(dim=dims)
+                surf_dice_b = 1.0 - (2.0 * s_inter_b + 1.0) / (s_denom_b + 1.0)
+                surf_dice = surf_dice_b[valid_s].mean()
+                surf_loss = 0.5 * (surf_bce + surf_dice)
+                total = total + self.surface_loss_weight * surf_loss
+                metrics["surf_loss"] = float(surf_loss.detach().item())
 
         metrics["total"] = float(total.detach().item())
         return total, metrics
