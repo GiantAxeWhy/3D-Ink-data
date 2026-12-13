@@ -786,11 +786,24 @@ def train_model(
                 ct = batch["ct"].to(device, non_blocking=True)
                 ink_t = batch["ink_target"].to(device, non_blocking=True)
                 ink_m = batch["ink_mask"].to(device, non_blocking=True)
+                ink_lw = batch["ink_loss_weight"].to(device, non_blocking=True)
                 surf_t = batch["surface_target"].to(device, non_blocking=True)
                 surf_m = batch["surface_mask"].to(device, non_blocking=True)
                 off_m = batch["offsheet_neg_mask"].to(device, non_blocking=True)
                 air_m = batch["air_neg_mask"].to(device, non_blocking=True)
                 is_cur = batch["is_curated"].to(device, non_blocking=True)
+                src_w = batch["source_weight"].to(device, non_blocking=True)
+                uv_val_batch = (
+                    {
+                        "uv_zyx": batch["uv_zyx"].to(device, non_blocking=True),
+                        "uv_normals_zyx": batch["uv_normals_zyx"].to(device, non_blocking=True),
+                        "uv_ink_target": batch["uv_ink_target"].to(device, non_blocking=True),
+                        "uv_tile_id": batch["uv_tile_id"].to(device, non_blocking=True),
+                        "uv_valid": batch["uv_valid"].to(device, non_blocking=True),
+                    }
+                    if "uv_zyx" in batch
+                    else None
+                )
 
                 with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=amp_enabled):
                     outputs = ema_model(ct)
@@ -803,6 +816,9 @@ def train_model(
                         surface_mask=surf_m,
                         air_neg_mask=air_m,
                         is_curated=is_cur,
+                        ink_loss_weight=ink_lw,
+                        source_weight=src_w,
+                        uv_batch=uv_val_batch,
                     )
                 val_loss_sum += float(vloss.item())
 

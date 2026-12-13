@@ -1,0 +1,77 @@
+{
+  "legacy_tiling": {
+    "tile_mode": "legacy",
+    "lattice_offset": 0,
+    "y_starts_global": [
+      3718
+    ],
+    "ink": {
+      "auc_d0": 0.6526,
+      "local64_d0": 0.5983,
+      "stripe_band_fft_frac": 0.2948,
+      "mean_prob": 0.2868
+    },
+    "decoder": {
+      "auc_d0": 0.6273,
+      "local64_d0": 0.5783,
+      "stripe_band_fft_frac": 0.2665,
+      "mean_prob": 0.6213
+    },
+    "shortcut": {
+      "auc_d0": 0.6428,
+      "local64_d0": 0.6042,
+      "stripe_band_fft_frac": 0.2159,
+      "mean_prob": 0.1546
+    },
+    "surface": {
+      "auc_d0": 0.5043,
+      "local64_d0": 0.5071,
+      "stripe_band_fft_frac": 0.3641,
+      "mean_prob": 0.6722
+    }
+  },
+  "centered_tiling": {
+    "tile_mode": "centered",
+    "lattice_offset": 0,
+    "y_starts_global": [
+      3694
+    ],
+    "ink": {
+      "auc_d0": 0.6346,
+      "local64_d0": 0.6034,
+      "stripe_band_fft_frac": 0.2919,
+      "mean_prob": 0.3014
+    }
+  },
+  "global_lattice_0": {
+    "tile_mode": "global_lattice",
+    "lattice_offset": 0,
+    "y_starts_global": [
+      3552,
+      3648,
+      3744,
+      3840
+    ],
+    "ink": {
+      "auc_d0": 0.6604,
+      "local64_d0": 0.6042,
+      "stripe_band_fft_frac": 0.3151,
+      "mean_prob": 0.3045
+    }
+  },
+  "global_lattice_37": {
+    "tile_mode": "global_lattice",
+    "lattice_offset": 37,
+    "y_starts_global": [
+      3589,
+      3685,
+      3781
+    ],
+    "ink": {
+      "auc_d0": 0.6192,
+      "local64_d0": 0.6027,
+      "stripe_band_fft_frac": 0.3018,
+      "mean_prob": 0.3028
+    }
+  }
+}
