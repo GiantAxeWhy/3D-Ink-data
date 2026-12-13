@@ -23,7 +23,15 @@ import numpy as np
 import zarr
 
 from ink3d.infer import run_volume_inference
+from ink3d.panel_inference import (
+    ALL_PANEL_OFFSETS,
+    compute_interpolated_fwhm,
+    compute_local_tile_stats,
+    exact_oracle_f1,
+    f1_at_threshold,
+)
 from ink3d.tifxyz_projector import (
+    UVGridMapping,
     _bilinear_sample_masked,
     compute_grid_normals,
     load_curated_ink_label_2d,
@@ -122,15 +130,13 @@ def compute_normal_depth_profile(
     neg_mask: np.ndarray,
     offsets: list[float] | None = None,
 ) -> dict[str, Any]:
-    """Measure unbiased signed normal depth profile at single-slice trilinear offsets."""
+    """Measure unbiased ±12-vox signed normal depth profile with interpolated censoring-aware FWHM."""
     if offsets is None:
-        offsets = [round(-6.0 + 0.5 * k, 2) for k in range(25)]  # -6.0 .. +6.0 step 0.5
+        offsets = [round(-12.0 + 0.5 * k, 2) for k in range(49)]  # -12.0 .. +12.0 step 0.5
 
     z0, y0, x0 = roi_start_zyx
-    pos_prof: dict[str, float] = {}
-    neg_prof: dict[str, float] = {}
-    pos_vals: list[float] = []
-
+    sampled_vals: list[np.ndarray] = []
+    sampled_valid: list[np.ndarray] = []
     for off in offsets:
         vals, valid = trilinear_sample_volume(
             vol_zyx,
@@ -139,51 +145,58 @@ def compute_normal_depth_profile(
             px + off * nx - x0,
             ok,
         )
-        pm = valid & pos_mask
-        nm = valid & neg_mask
+        sampled_vals.append(vals)
+        sampled_valid.append(valid)
+
+    # Use common valid UV support across all offsets when non-empty
+    common_v = np.all(np.stack(sampled_valid, axis=0), axis=0)
+    use_common = bool(np.any(common_v & pos_mask) and np.any(common_v & neg_mask))
+
+    pos_prof: dict[str, float] = {}
+    neg_prof: dict[str, float] = {}
+    diff_prof: dict[str, float] = {}
+    pos_vals: list[float] = []
+    diff_vals: list[float] = []
+
+    for off, vals, valid in zip(offsets, sampled_vals, sampled_valid):
+        vm = (common_v & valid) if use_common else valid
+        pm = vm & pos_mask
+        nm = vm & neg_mask
         p_mean = float(vals[pm].mean()) if np.any(pm) else 0.0
         n_mean = float(vals[nm].mean()) if np.any(nm) else 0.0
+        d_mean = p_mean - n_mean
         key = f"{off:+.1f}"
         pos_prof[key] = round(p_mean, 5)
         neg_prof[key] = round(n_mean, 5)
+        diff_prof[key] = round(d_mean, 5)
         pos_vals.append(p_mean)
+        diff_vals.append(d_mean)
 
-    arr = np.asarray(pos_vals, dtype=np.float64)
-    offs_arr = np.asarray(offsets, dtype=np.float64)
-    peak_idx = int(np.argmax(arr))
-    peak_off = float(offs_arr[peak_idx])
-    peak_val = float(arr[peak_idx])
-    baseline = float(np.min(arr))
-    half_lvl = baseline + 0.5 * max(peak_val - baseline, 0.0)
-    above = arr >= half_lvl
-    if peak_val > baseline + 1e-5 and np.any(above):
-        # Contiguous component containing peak_idx
-        left = peak_idx
-        while left > 0 and above[left - 1]:
-            left -= 1
-        right = peak_idx
-        while right + 1 < len(arr) and above[right + 1]:
-            right += 1
-        fwhm = float(offs_arr[right] - offs_arr[left])
-    else:
-        fwhm = float(offs_arr[-1] - offs_arr[0])
+    fwhm_pos = compute_interpolated_fwhm(offsets, pos_vals)
+    fwhm_diff = compute_interpolated_fwhm(offsets, diff_vals)
 
-    # Unbiased 1-slice vs 1-slice same-position contrast at positive ink pixels
-    d0 = pos_prof.get("+0.0", pos_prof.get("0.0", peak_val))
-    d_m45 = pos_prof.get("-4.5", 0.0)
-    d_p45 = pos_prof.get("+4.5", 0.0)
-    off45_same_pos = 0.5 * (d_m45 + d_p45)
-    unbiased_contrast = d0 / max(off45_same_pos, 1e-4)
+    d0 = pos_prof.get("+0.0", pos_prof.get("0.0", fwhm_pos["peak_value"]))
+    n0 = neg_prof.get("+0.0", neg_prof.get("0.0", 0.0))
+    off45_pos = 0.5 * (pos_prof.get("-4.5", 0.0) + pos_prof.get("+4.5", 0.0))
+    off45_neg = 0.5 * (neg_prof.get("-4.5", 0.0) + neg_prof.get("+4.5", 0.0))
+    unbiased_contrast = d0 / max(off45_pos, 1e-4)
+    neg_contrast = n0 / max(off45_neg, 1e-4)
 
     return {
-        "depth_peak_offset_vox": round(peak_off, 2),
-        "depth_peak_pos_prob": round(peak_val, 4),
-        "depth_fwhm_vox": round(fwhm, 2),
+        "depth_peak_offset_vox": fwhm_pos["peak_offset_vox"],
+        "depth_peak_pos_prob": round(float(fwhm_pos["peak_value"]), 4),
+        "depth_fwhm_vox": fwhm_pos["fwhm_vox"],
+        "pos_fwhm": fwhm_pos,
+        "diff_fwhm": fwhm_diff,
         "same_pos_d0_prob": round(d0, 4),
-        "same_pos_off4p5_prob": round(off45_same_pos, 4),
+        "same_pos_off4p5_prob": round(off45_pos, 4),
+        "center_blank_prob_N0": round(n0, 4),
         "unbiased_same_pos_contrast": round(unbiased_contrast, 2),
+        "neg_depth_contrast_CN": round(neg_contrast, 2),
+        "ink_sep_localization_gain_D0_minus_D4p5": round((d0 - n0) - (off45_pos - off45_neg), 5),
         "depth_profile_pos": pos_prof,
         "depth_profile_neg": neg_prof,
+        "depth_profile_diff": diff_prof,
     }
 
 
@@ -298,18 +311,21 @@ def evaluate_flattened_segment(
         surface.z[surface.valid] *= inv
 
     sup_2d: np.ndarray | None = None
+    orig_h = orig_w = 0
+    label_ds = 1
     if label_kind == "curated_zarr":
-        ink_2d, sup_2d = load_curated_ink_label_2d(ink_url, supervision_url)
+        ink_2d, sup_2d, cur_meta = load_curated_ink_label_2d(ink_url, supervision_url, return_meta=True)
+        orig_h, orig_w, label_ds = int(cur_meta["orig_h"]), int(cur_meta["orig_w"]), int(cur_meta["downsample"])
     elif label_kind == "dual_reader_tif" and ink_url_secondary:
         ink_2d, sup_2d = load_dual_reader_consensus_2d(ink_url, ink_url_secondary)
+        orig_h, orig_w = int(ink_2d.shape[0]), int(ink_2d.shape[1])
     else:
         ink_2d = load_ink_map_2d(ink_url)
+        orig_h, orig_w = int(ink_2d.shape[0]), int(ink_2d.shape[1])
 
     H_ink, W_ink = ink_2d.shape
-    eff_sy = (surface.x.shape[0] - 1) / max(1.0, float(H_ink - 1))
-    eff_sx = (surface.x.shape[1] - 1) / max(1.0, float(W_ink - 1))
-    sy = surface.scale_y if abs(surface.scale_y - eff_sy) / max(eff_sy, 1e-6) < 0.05 else eff_sy
-    sx = surface.scale_x if abs(surface.scale_x - eff_sx) / max(eff_sx, 1e-6) < 0.05 else eff_sx
+    mapping = UVGridMapping.from_surface_and_shape(surface, orig_h, orig_w, downsample=label_ds)
+    sy, sx = mapping.eff_sy, mapping.eff_sx
 
     # Find highest-ink supervised UV window in the segment (at native ~9 um output grid)
     win_h = int(uv_window_h_9um or uv_window_9um)
@@ -366,7 +382,7 @@ def evaluate_flattened_segment(
     nlen = np.where(ok, nlen_raw, 1.0)
     nx, ny, nz = nx / nlen, ny / nlen, nz / nlen
 
-    pad = 16
+    pad = 20
     z_min, z_max = int(np.floor(pz[ok].min())) - pad, int(np.ceil(pz[ok].max())) + pad
     y_min, y_max = int(np.floor(py[ok].min())) - pad, int(np.ceil(py[ok].max())) + pad
     x_min, x_max = int(np.floor(px[ok].min())) - pad, int(np.ceil(px[ok].max())) + pad
@@ -409,7 +425,9 @@ def evaluate_flattened_segment(
     y_score = recto_pred[valid_eval]
     roc_auc = fast_roc_auc(y_true, y_score)
     pr_auc = fast_pr_auc(y_true, y_score)
-    best_thr, best_f1 = best_threshold_f1(y_true, y_score)
+    best_thr, best_f1, all_pos_f1 = exact_oracle_f1(y_true, y_score)
+    f1_025 = f1_at_threshold(y_true, y_score, 0.25)
+    f1_035 = f1_at_threshold(y_true, y_score, 0.35)
     local_auc, local_tiles = compute_local_tile_roc_auc(gt_patch, recto_pred, valid_eval, tile_size=64, min_class_px=64)
 
     pos_mask_2d = valid_eval & (gt_patch >= 0.5)
@@ -439,7 +457,11 @@ def evaluate_flattened_segment(
         "local_64x64_tile_count": int(local_tiles),
         "flattened_pr_auc": round(pr_auc, 4),
         "flattened_best_f1": round(best_f1, 4),
-        "flattened_best_thr": round(best_thr, 2),
+        "flattened_best_thr": round(best_thr, 4),
+        "all_positive_f1": round(all_pos_f1, 4),
+        "f1_at_025": round(f1_025, 4),
+        "f1_at_035": round(f1_035, 4),
+        "window_uv": {"v0": int(v0), "u0": int(u0), "uv_h_ink": int(uv_h_ink), "uv_w_ink": int(uv_w_ink), "uv_mapping": mapping.to_dict()},
         "recto_pos_mean_prob": round(recto_pos_mean, 4),
         "recto_neg_mean_prob": round(recto_neg_mean, 4),
         "offsheet_4p5vox_mean_prob": round(off_mean, 4),
@@ -481,10 +503,12 @@ def evaluate_flattened_segment(
         fontsize=9.5,
     )
     axes[2].imshow(offsheet_pred, cmap="gray", vmin=0, vmax=vmax)
+    fwhm_v = depth_stats["depth_fwhm_vox"]
+    fwhm_txt = f"{fwhm_v:.1f}v" if fwhm_v is not None else "cens"
     axes[2].set_title(
         f"Pure-3D Pred Off-Sheet (±4.5 vox)\n"
-        f"peak={depth_stats['depth_peak_offset_vox']:+.1f}v FWHM={depth_stats['depth_fwhm_vox']:.1f}v "
-        f"unbiased={depth_stats['unbiased_same_pos_contrast']}x (raw={metrics['sheet_contrast_ratio']}x)",
+        f"peak={depth_stats['depth_peak_offset_vox']:+.1f}v FWHM={fwhm_txt} "
+        f"CP={depth_stats['unbiased_same_pos_contrast']}x CN={depth_stats['neg_depth_contrast_CN']}x",
         fontsize=9.5,
     )
     for ax in axes:

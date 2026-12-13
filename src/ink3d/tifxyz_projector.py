@@ -123,18 +123,85 @@ def _read_2d_zarr_downsampled(zarr_arr: Any, downsample: int = 1, row_chunk: int
     return out
 
 
+@dataclass(frozen=True)
+class UVGridMapping:
+    """Authoritative affine mapping from (possibly downsampled) 2D label `(v, u)` to `tifxyz` grid `(gy, gx)`.
+
+    Resolves the original full-resolution `(orig_h, orig_w)` -> `tifxyz` scale ONCE and preserves
+    exact `v_orig = v_ds * downsample`, `u_orig = u_ds * downsample`, eliminating downsampling
+    coordinate drift (previously up to 3.46 voxels when decimated arrays triggered the 5% extent heuristic).
+    """
+
+    orig_h: int
+    orig_w: int
+    orig_sy: float
+    orig_sx: float
+    downsample: int = 1
+
+    @property
+    def eff_sy(self) -> float:
+        return self.orig_sy * float(self.downsample)
+
+    @property
+    def eff_sx(self) -> float:
+        return self.orig_sx * float(self.downsample)
+
+    def uv_to_grid(self, v_ds: np.ndarray, u_ds: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        v_orig = v_ds.astype(np.float32) * float(self.downsample)
+        u_orig = u_ds.astype(np.float32) * float(self.downsample)
+        return v_orig * np.float32(self.orig_sy), u_orig * np.float32(self.orig_sx)
+
+    def grid_to_uv_bounds(
+        self,
+        gy_min: int,
+        gy_max: int,
+        gx_min: int,
+        gx_max: int,
+        ds_h: int,
+        ds_w: int,
+    ) -> tuple[int, int, int, int]:
+        v_start = max(0, int(np.floor(gy_min / max(self.eff_sy, 1e-6))))
+        v_end = min(ds_h, int(np.ceil((gy_max + 1) / max(self.eff_sy, 1e-6))))
+        u_start = max(0, int(np.floor(gx_min / max(self.eff_sx, 1e-6))))
+        u_end = min(ds_w, int(np.ceil((gx_max + 1) / max(self.eff_sx, 1e-6))))
+        return v_start, v_end, u_start, u_end
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "orig_h": int(self.orig_h),
+            "orig_w": int(self.orig_w),
+            "orig_sy": float(self.orig_sy),
+            "orig_sx": float(self.orig_sx),
+            "downsample": int(self.downsample),
+        }
+
+    @classmethod
+    def from_surface_and_shape(
+        cls,
+        surface: TifXYZSurface,
+        orig_h: int,
+        orig_w: int,
+        downsample: int = 1,
+    ) -> "UVGridMapping":
+        eff_sy = (surface.x.shape[0] - 1) / max(1.0, float(orig_h - 1))
+        eff_sx = (surface.x.shape[1] - 1) / max(1.0, float(orig_w - 1))
+        sy = surface.scale_y if abs(surface.scale_y - eff_sy) / max(eff_sy, 1e-6) < 0.05 else eff_sy
+        sx = surface.scale_x if abs(surface.scale_x - eff_sx) / max(eff_sx, 1e-6) < 0.05 else eff_sx
+        return cls(orig_h=int(orig_h), orig_w=int(orig_w), orig_sy=float(sy), orig_sx=float(sx), downsample=max(1, int(downsample)))
+
+
 def load_curated_ink_label_2d(
     ink_zarr_url: str | Path,
     supervision_zarr_url: str | Path | None = None,
     *,
     downsample: int | None = None,
     max_uncompressed_pixels: int = 120_000_000,
-) -> tuple[np.ndarray, np.ndarray | None]:
+    return_meta: bool = False,
+) -> tuple[Any, ...]:
     """Load official curated human-marked `inklabels.zarr` + `supervision.zarr` pair.
 
-    Returns `(ink_u8, supervision_bool_or_none)` where `ink_u8` is normalized to `{0, 255}` uint8
-    (auto-promoting `{0, 1}` masks) and `supervision` is a boolean array of identical shape where
-    `True` marks explicitly human-supervised pixels.
+    Returns `(ink_u8, supervision_bool_or_none)` (or `(ink_u8, sup, meta)` when `return_meta=True`)
+    where `meta` preserves exact `orig_h`, `orig_w`, and `downsample` for zero-drift `UVGridMapping`.
     """
     from ink3d.zarr_io import open_ome_zarr_array
 
@@ -172,12 +239,14 @@ def load_curated_ink_label_2d(
         if sup_raw.ndim == 3:
             sup_raw = sup_raw[..., 0]
         if sup_raw.shape != ink_u8.shape:
-            # Align defensively if pyramid rounding differed by 1 px
             min_h = min(sup_raw.shape[0], ink_u8.shape[0])
             min_w = min(sup_raw.shape[1], ink_u8.shape[1])
             ink_u8 = ink_u8[:min_h, :min_w]
             sup_raw = sup_raw[:min_h, :min_w]
         sup_mask = sup_raw > 0
+    meta = {"orig_h": H, "orig_w": W, "downsample": ds}
+    if return_meta:
+        return ink_u8, sup_mask, meta
     return ink_u8, sup_mask
 
 
@@ -305,14 +374,43 @@ def _bilinear_sample_masked(
     return val, ok
 
 
+def sanitize_offsheet_guard(
+    candidate_guard: np.ndarray,
+    protected_surfaces: np.ndarray,
+    *,
+    dilate_iters: int = 1,
+) -> tuple[np.ndarray, dict[str, int]]:
+    """Remove any off-sheet negative guard voxel overlapping or adjacent to any known papyrus surface.
+
+    Prevents contradictory supervision where Sheet A's off-sheet negative guard labels neighboring
+    Sheet B's real ink as 0 on tightly wrapped scroll layers.
+    """
+    cand = candidate_guard > 0
+    prot = protected_surfaces > 0
+    if dilate_iters > 0 and np.any(prot):
+        from scipy.ndimage import binary_dilation
+
+        prot = binary_dilation(prot, iterations=int(dilate_iters))
+    conflict = cand & prot
+    safe = cand & (~prot)
+    stats = {
+        "candidate_guard_voxels": int(cand.sum()),
+        "conflict_rejected_voxels": int(conflict.sum()),
+        "safe_guard_voxels": int(safe.sum()),
+    }
+    return safe.astype(np.float32), stats
+
+
 @dataclass
 class ProjectedCropTargets:
     ink_target: np.ndarray  # (D, H, W) float32 in [0, 1]
-    ink_mask: np.ndarray  # (D, H, W) float32 weight/supervision mask in [0, 1]
+    ink_mask: np.ndarray  # (D, H, W) float32 binary on-sheet validity (1.0) + optional guard tag
     surface_target: np.ndarray  # (D, H, W) float32 in [0, 1]
-    offsheet_neg_mask: np.ndarray  # (D, H, W) float32 mask for inter-sheet anti-bleeding negatives
+    offsheet_neg_mask: np.ndarray  # (D, H, W) float32 neighbor-safe anti-bleeding mask
     supervised_voxels: int
     positive_ink_voxels: int
+    ink_loss_weight: np.ndarray | None = None  # (D, H, W) float32 normal-distance Gaussian weight in [0, 1]
+    uv_samples: dict[str, np.ndarray] | None = None  # Floating-point supervised UV samples for direct recto loss
 
 
 def project_2d_ink_to_3d_crop(
@@ -322,34 +420,38 @@ def project_2d_ink_to_3d_crop(
     crop_shape_zyx: tuple[int, int, int],
     *,
     supervision_mask_2d: np.ndarray | None = None,
+    uv_mapping: UVGridMapping | None = None,
+    protected_surface_mask: np.ndarray | None = None,
+    guard_dilate_iters: int = 1,
     ink_slab_half_voxels: float = 1.0,
+    normal_sigma: float = 0.85,
     surface_slab_half_voxels: float = 1.0,
     offsheet_guard_range: tuple[float, float] = (3.0, 5.5),
     offsheet_guard_weight: float = 0.35,
     ink_positive_threshold: float = 0.5,
     sample_stride_uv: int | None = None,
+    max_uv_samples: int = 0,
+    uv_tile_size: int = 64,
+    sample_rng: np.random.Generator | None = None,
 ) -> ProjectedCropTargets:
     """Splat a 2D ink map aligned to `surface` into a single 3D crop `[z0:z1, y0:y1, x0:x1]`.
 
-    Only `(v, u)` surface samples whose coarse `tifxyz` bounding neighborhood intersects the
-    requested 3D crop are interpolated, making projection fast even for huge 2D segments.
-
-    Produces:
-    - `ink_target`: center-weighted sheet-localized 3D ink probability within `±ink_slab_half_voxels`
-      of recto, guaranteed to include center offset `0.0` (no round-to-even center hole!).
-    - `ink_mask`: non-zero only on supervised recto voxels (strictly respecting `supervision_mask_2d`
-      when provided so unannotated papyrus is never treated as 0) and off-sheet negative guard.
-    - `surface_target`: crisp 3D recto sheet mask within `±surface_slab_half_voxels` (from all valid
-      mesh cells, regardless of ink supervision).
-    - `offsheet_neg_mask`: voxels at `±[3.0, 5.5]` voxels off the recto surface along local normal,
-      explicitly teaching the network not to bleed ink onto neighboring papyrus sheets.
+    Fixes all verified projection defects:
+    - Preserves original UV affine via `UVGridMapping` (zero downsampling coordinate drift).
+    - Separates `ink_target`, binary on-sheet `ink_mask`, and peak Gaussian `ink_loss_weight` so
+      normal-distance concentration is NOT canceled by division on homogeneous ink!
+    - Generates candidate off-sheet guards strictly from supervised surface points when
+      `supervision_mask_2d` is present and clears all voxels within `guard_dilate_iters` of
+      `protected_surface_mask | surface_target | on_sheet` so neighboring sheets' ink is NEVER
+      trained as negative 0!
+    - Optionally returns `uv_samples` (floating-point crop-local `zyx`, `normals_zyx`, `target`,
+      `tile_id`) for differentiable direct-recto supervision (`grid_sample`) in Round 8.
     """
     z0, y0, x0 = crop_origin_zyx
     D, H, W = crop_shape_zyx
     z1, y1, x1 = z0 + D, y0 + H, x0 + W
     pad = max(ink_slab_half_voxels, offsheet_guard_range[1]) + 3.0
 
-    # Coarse grid pre-filter: find grid cells near the 3D crop
     near = (
         surface.valid
         & (surface.z >= z0 - pad) & (surface.z <= z1 + pad)
@@ -359,6 +461,7 @@ def project_2d_ink_to_3d_crop(
 
     ink_sum = np.zeros((D, H, W), dtype=np.float32)
     ink_cnt = np.zeros((D, H, W), dtype=np.float32)
+    ink_w_max = np.zeros((D, H, W), dtype=np.float32)
     surf_mask = np.zeros((D, H, W), dtype=np.float32)
     offsheet_mask = np.zeros((D, H, W), dtype=np.float32)
 
@@ -370,6 +473,8 @@ def project_2d_ink_to_3d_crop(
             offsheet_neg_mask=offsheet_mask,
             supervised_voxels=0,
             positive_ink_voxels=0,
+            ink_loss_weight=ink_w_max,
+            uv_samples=None,
         )
 
     gy_idx, gx_idx = np.nonzero(near)
@@ -377,26 +482,11 @@ def project_2d_ink_to_3d_crop(
     gx_min, gx_max = max(0, int(gx_idx.min()) - 1), min(surface.x.shape[1] - 1, int(gx_idx.max()) + 1)
 
     H_ink, W_ink = ink_2d.shape
-    # Map tifxyz grid window back to 2D ink pixel indices
-    inv_sy = (H_ink - 1) / max(1.0, float(surface.x.shape[0] - 1)) if surface.scale_y <= 0 else (1.0 / surface.scale_y)
-    inv_sx = (W_ink - 1) / max(1.0, float(surface.x.shape[1] - 1)) if surface.scale_x <= 0 else (1.0 / surface.scale_x)
+    mapping = uv_mapping or UVGridMapping.from_surface_and_shape(surface, H_ink, W_ink, downsample=1)
+    v_start, v_end, u_start, u_end = mapping.grid_to_uv_bounds(gy_min, gy_max, gx_min, gx_max, H_ink, W_ink)
 
-    # If the ink TIFF resolution differs slightly from 1/scale, map smoothly across grid extent
-    eff_sy = (surface.x.shape[0] - 1) / max(1.0, float(H_ink - 1))
-    eff_sx = (surface.x.shape[1] - 1) / max(1.0, float(W_ink - 1))
-    # Use scale when close to nominal (within 5%), else fit exact image extent
-    sy = surface.scale_y if abs(surface.scale_y - eff_sy) / max(eff_sy, 1e-6) < 0.05 else eff_sy
-    sx = surface.scale_x if abs(surface.scale_x - eff_sx) / max(eff_sx, 1e-6) < 0.05 else eff_sx
-
-    v_start = max(0, int(np.floor(gy_min / max(sy, 1e-6))))
-    v_end = min(H_ink, int(np.ceil((gy_max + 1) / max(sy, 1e-6))))
-    u_start = max(0, int(np.floor(gx_min / max(sx, 1e-6))))
-    u_end = min(W_ink, int(np.ceil((gx_max + 1) / max(sx, 1e-6))))
-
-    # Auto-pick UV stride so high-res (e.g. 2.4 um) ink maps project at ~2 samples per
-    # target 3D voxel instead of wasting 16x compute on identical voxel bins.
     if sample_stride_uv is None:
-        ratio = surface.scale_y / max(sy, 1e-6)
+        ratio = surface.scale_y / max(mapping.eff_sy, 1e-6)
         stride_uv = max(1, int(round(ratio / 2.0)))
     else:
         stride_uv = max(1, int(sample_stride_uv))
@@ -404,11 +494,10 @@ def project_2d_ink_to_3d_crop(
     vs = np.arange(v_start, v_end, stride_uv, dtype=np.int32)
     us = np.arange(u_start, u_end, stride_uv, dtype=np.int32)
     if vs.size == 0 or us.size == 0:
-        return ProjectedCropTargets(ink_sum, ink_cnt, surf_mask, offsheet_mask, 0, 0)
+        return ProjectedCropTargets(ink_sum, ink_cnt, surf_mask, offsheet_mask, 0, 0, ink_loss_weight=ink_w_max)
 
     vv, uu = np.meshgrid(vs, us, indexing="ij")
-    gy = vv.astype(np.float32) * sy
-    gx = uu.astype(np.float32) * sx
+    gy, gx = mapping.uv_to_grid(vv, uu)
 
     px, ok_x = _bilinear_sample_masked(surface.x, surface.valid, gy, gx)
     py, ok_y = _bilinear_sample_masked(surface.y, surface.valid, gy, gx)
@@ -416,7 +505,7 @@ def project_2d_ink_to_3d_crop(
     ok = ok_x & ok_y & ok_z
 
     if not np.any(ok):
-        return ProjectedCropTargets(ink_sum, ink_cnt, surf_mask, offsheet_mask, 0, 0)
+        return ProjectedCropTargets(ink_sum, ink_cnt, surf_mask, offsheet_mask, 0, 0, ink_loss_weight=ink_w_max)
 
     nx_g, ny_g, nz_g = compute_grid_normals(surface)
     valid_n = surface.valid & ((nx_g * nx_g + ny_g * ny_g + nz_g * nz_g) > 0.25)
@@ -428,7 +517,6 @@ def project_2d_ink_to_3d_crop(
     n_len = np.where(ok_n, n_len_raw, 1.0)
     nx, ny, nz = nx / n_len, ny / n_len, nz / n_len
 
-    # Flatten valid surface points that fall inside the padded crop
     in_crop = (
         ok
         & ok_n
@@ -437,7 +525,7 @@ def project_2d_ink_to_3d_crop(
         & (px >= x0 - pad) & (px < x1 + pad)
     )
     if not np.any(in_crop):
-        return ProjectedCropTargets(ink_sum, ink_cnt, surf_mask, offsheet_mask, 0, 0)
+        return ProjectedCropTargets(ink_sum, ink_cnt, surf_mask, offsheet_mask, 0, 0, ink_loss_weight=ink_w_max)
 
     pz_f = pz[in_crop] - z0
     py_f = py[in_crop] - y0
@@ -463,6 +551,7 @@ def project_2d_ink_to_3d_crop(
         *,
         point_mask: np.ndarray | None = None,
         offset_weights: np.ndarray | None = None,
+        weight_max_arr: np.ndarray | None = None,
     ) -> None:
         if point_mask is not None:
             if not np.any(point_mask):
@@ -476,32 +565,51 @@ def project_2d_ink_to_3d_crop(
             vals_p = values
 
         for idx_off, off in enumerate(offsets):
-            w_off = float(offset_weights[idx_off]) if offset_weights is not None else 1.0
             zi = np.rint(pz_p + off * nz_p).astype(np.int32)
             yi = np.rint(py_p + off * ny_p).astype(np.int32)
             xi = np.rint(px_p + off * nx_p).astype(np.int32)
             inside = (zi >= 0) & (zi < D) & (yi >= 0) & (yi < H) & (xi >= 0) & (xi < W)
             if not np.any(inside):
                 continue
-            zi, yi, xi = zi[inside], yi[inside], xi[inside]
-            if vals_p is not None:
-                np.add.at(target_arr, (zi, yi, xi), vals_p[inside] * w_off)
+            zi_i, yi_i, xi_i = zi[inside], yi[inside], xi[inside]
+            if offset_weights is not None:
+                # Exact translation-invariant normal distance from voxel center to surface point
+                d_norm = (
+                    (zi_i.astype(np.float32) - pz_p[inside]) * nz_p[inside]
+                    + (yi_i.astype(np.float32) - py_p[inside]) * ny_p[inside]
+                    + (xi_i.astype(np.float32) - px_p[inside]) * nx_p[inside]
+                )
+                w_pt = np.exp(-0.5 * (d_norm / sigma_n) ** 2).astype(np.float32)
             else:
-                target_arr[zi, yi, xi] = 1.0
+                w_pt = 1.0
+            if vals_p is not None:
+                np.add.at(target_arr, (zi_i, yi_i, xi_i), vals_p[inside] * w_pt)
+            else:
+                target_arr[zi_i, yi_i, xi_i] = 1.0
             if count_arr is not None:
-                np.add.at(count_arr, (zi, yi, xi), w_off)
+                np.add.at(count_arr, (zi_i, yi_i, xi_i), w_pt)
+            if weight_max_arr is not None:
+                np.maximum.at(weight_max_arr, (zi_i, yi_i, xi_i), w_pt)
 
-    # 1. Center-inclusive weighted sheet-localized ink slab along surface normal (step <= 0.5 vox,
-    #    always odd count so offset 0.0 is strictly included — fixes round-to-even center holes!)
+    # 1. Center-inclusive weighted ink slab along surface normal, preserving peak Gaussian
+    #    weight separately in `ink_w_max` (so it is NOT canceled by division on uniform ink!)
     n_ink_half = max(1, int(round(ink_slab_half_voxels / 0.5))) if ink_slab_half_voxels > 0 else 0
     ink_offsets = (
         np.linspace(-ink_slab_half_voxels, ink_slab_half_voxels, num=2 * n_ink_half + 1)
         if n_ink_half > 0
         else np.array([0.0], dtype=np.float32)
     )
-    sigma_n = max(0.65 * ink_slab_half_voxels, 0.5)
+    sigma_n = max(float(normal_sigma), 0.35)
     ink_weights = np.exp(-0.5 * (ink_offsets / sigma_n) ** 2).astype(np.float32)
-    _splat_offsets(ink_offsets, ink_f, ink_sum, ink_cnt, point_mask=sup_f, offset_weights=ink_weights)
+    _splat_offsets(
+        ink_offsets,
+        ink_f,
+        ink_sum,
+        ink_cnt,
+        point_mask=sup_f,
+        offset_weights=ink_weights,
+        weight_max_arr=ink_w_max,
+    )
 
     # 2. Tight center-inclusive recto surface slab (projected from ALL valid mesh points)
     n_surf_half = max(1, int(round(surface_slab_half_voxels / 0.5))) if surface_slab_half_voxels > 0 else 0
@@ -512,26 +620,79 @@ def project_2d_ink_to_3d_crop(
     )
     _splat_offsets(surf_offsets, None, surf_mask, None)
 
-    # 3. Off-sheet anti-bleeding negative guard (never overrides on-sheet supervised or surface voxels)
+    # 3. Off-sheet anti-bleeding negative guard: strictly generated from supervised surface points
+    #    (never from completely unannotated papyrus!) and sanitized against all protected surfaces!
     if offsheet_guard_range[1] > offsheet_guard_range[0]:
         pos_offs = np.linspace(offsheet_guard_range[0], offsheet_guard_range[1], num=4)
         guard_offs = np.concatenate([-pos_offs, pos_offs])
-        _splat_offsets(guard_offs, None, offsheet_mask, None)
+        _splat_offsets(guard_offs, None, offsheet_mask, None, point_mask=sup_f)
 
     on_sheet = ink_cnt > 0
     ink_target = np.zeros_like(ink_sum)
     ink_target[on_sheet] = ink_sum[on_sheet] / ink_cnt[on_sheet]
 
-    # Clear off-sheet guard anywhere an on-sheet surface exists (important for tight wraps)
-    offsheet_clean = (offsheet_mask > 0) & (~on_sheet) & (surf_mask <= 0)
-    offsheet_final = offsheet_clean.astype(np.float32)
+    # Protect target sheet + ink + any known neighbor/M7 surfaces before finalizing guard!
+    protected = on_sheet | (surf_mask > 0)
+    if protected_surface_mask is not None:
+        protected = protected | (protected_surface_mask > 0)
+    offsheet_final, _ = sanitize_offsheet_guard(offsheet_mask, protected, dilate_iters=guard_dilate_iters)
+    # Also ensure strictly disjoint from on_sheet even if dilate_iters == 0
+    offsheet_final[on_sheet] = 0.0
 
     ink_mask = np.zeros_like(ink_sum)
     ink_mask[on_sheet] = 1.0
-    ink_mask[offsheet_clean] = float(offsheet_guard_weight)
+    ink_mask[offsheet_final > 0] = float(offsheet_guard_weight)
 
     supervised_voxels = int(on_sheet.sum())
     positive_ink_voxels = int(((ink_target >= ink_positive_threshold) & on_sheet).sum())
+
+    # Optional floating-point supervised UV samples for direct differentiable recto supervision
+    uv_samples: dict[str, np.ndarray] | None = None
+    if max_uv_samples > 0:
+        margin_in = max(ink_slab_half_voxels, 2.0)
+        strict_in = (
+            (pz_f >= margin_in) & (pz_f < D - margin_in)
+            & (py_f >= margin_in) & (py_f < H - margin_in)
+            & (px_f >= margin_in) & (px_f < W - margin_in)
+        )
+        if sup_f is not None:
+            strict_in = strict_in & sup_f
+        cand_idxs = np.flatnonzero(strict_in)
+        if cand_idxs.size > 0:
+            rng_s = sample_rng or np.random.default_rng(0)
+            if cand_idxs.size > max_uv_samples:
+                # Stratified sampling: keep up to half positives & half negatives when both exist
+                pos_c = cand_idxs[ink_f[cand_idxs] >= ink_positive_threshold]
+                neg_c = cand_idxs[ink_f[cand_idxs] < ink_positive_threshold]
+                if pos_c.size > 0 and neg_c.size > 0:
+                    n_pos = min(pos_c.size, max_uv_samples // 2)
+                    n_neg = min(neg_c.size, max_uv_samples - n_pos)
+                    rem = max_uv_samples - n_pos - n_neg
+                    if rem > 0:
+                        if pos_c.size - n_pos >= rem:
+                            n_pos += rem
+                        elif neg_c.size - n_neg >= rem:
+                            n_neg += rem
+                    sel = np.concatenate([
+                        rng_s.choice(pos_c, size=n_pos, replace=False),
+                        rng_s.choice(neg_c, size=n_neg, replace=False),
+                    ])
+                else:
+                    sel = rng_s.choice(cand_idxs, size=max_uv_samples, replace=False)
+            else:
+                sel = cand_idxs
+            ts = max(1, int(uv_tile_size))
+            v_orig_s = vv_f[sel] * mapping.downsample
+            u_orig_s = uu_f[sel] * mapping.downsample
+            tv = (v_orig_s // ts).astype(np.int32)
+            tu = (u_orig_s // ts).astype(np.int32)
+            tile_id = (tv * 65536 + tu).astype(np.int32)
+            uv_samples = {
+                "uv_zyx": np.stack([pz_f[sel], py_f[sel], px_f[sel]], axis=-1).astype(np.float32),
+                "uv_normals_zyx": np.stack([nz_f[sel], ny_f[sel], nx_f[sel]], axis=-1).astype(np.float32),
+                "uv_ink_target": ink_f[sel].astype(np.float32),
+                "uv_tile_id": tile_id,
+            }
 
     return ProjectedCropTargets(
         ink_target=ink_target,
@@ -540,4 +701,6 @@ def project_2d_ink_to_3d_crop(
         offsheet_neg_mask=offsheet_final,
         supervised_voxels=supervised_voxels,
         positive_ink_voxels=positive_ink_voxels,
+        ink_loss_weight=ink_w_max,
+        uv_samples=uv_samples,
     )

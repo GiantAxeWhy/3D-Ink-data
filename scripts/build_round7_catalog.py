@@ -65,9 +65,8 @@ def _url(path: str) -> str:
 
 
 def _pick_active_tifxyz(seg: dict[str, Any], vol_id: str) -> str | None:
-    """Return the active (non-superseded) tifxyz path targeting `vol_id`, preferring `-t2` if multiple."""
+    """Return an active (strictly non-superseded) tifxyz path targeting `vol_id`, preferring `-t2`."""
     active: list[str] = []
-    fallback: list[str] = []
     for d in seg.get("data", []):
         if not d.get("origins"):
             continue
@@ -77,17 +76,13 @@ def _pick_active_tifxyz(seg: dict[str, Any], vol_id: str) -> str | None:
             continue
         if vol_id not in p or "intermediate" in p:
             continue
-        sup = d.get("properties", {}).get("superseded_by")
-        if sup:
-            fallback.append(p)
-        else:
-            active.append(p)
-    pool = active if active else fallback
-    if not pool:
+        if d.get("properties", {}).get("superseded_by"):
+            continue
+        active.append(p)
+    if not active:
         return None
-    # Prefer latest -t2 revision if multiple active entries exist
-    pool.sort(key=lambda s: ("-t2.tifxyz" not in s, s))
-    return _url(pool[0])
+    active.sort(key=lambda s: ("-t2.tifxyz" not in s, s))
+    return _url(active[0])
 
 
 def build_round7_catalog(meta_path: Path, out_path: Path) -> dict[str, Any]:

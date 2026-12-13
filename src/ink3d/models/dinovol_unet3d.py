@@ -307,7 +307,7 @@ class DinovolInkUNet3D(nn.Module):
             return grad_ckpt(mod, x, use_reentrant=False)
         return mod(x)
 
-    def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
+    def forward(self, x: torch.Tensor, *, return_diagnostics: bool = False) -> dict[str, torch.Tensor]:
         B, _, D, H, W = x.shape
         ps = self.patch_size
         grid_d, grid_h, grid_w = D // ps[0], H // ps[1], W // ps[2]
@@ -397,11 +397,17 @@ class DinovolInkUNet3D(nn.Module):
         c0_parts.append(local0.to(h.dtype))
         h = self._run_block(self.dec0, torch.cat(c0_parts, dim=1))
 
-        ink_logits = self.ink_head(h)
+        decoder_logits = self.ink_head(h)
         if dh_shortcut_logits is not None:
-            ink_logits = ink_logits + dh_shortcut_logits.to(ink_logits.dtype)
+            ink_logits = decoder_logits + dh_shortcut_logits.to(decoder_logits.dtype)
+        else:
+            ink_logits = decoder_logits
 
         out: dict[str, torch.Tensor] = {"ink_logits": ink_logits}
         if self.surface_head is not None:
             out["surface_logits"] = self.surface_head(h)
+        if return_diagnostics:
+            out["decoder_logits"] = decoder_logits
+            if dh_shortcut_logits is not None:
+                out["shortcut_logits"] = dh_shortcut_logits.to(decoder_logits.dtype)
         return out

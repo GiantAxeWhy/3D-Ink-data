@@ -23,7 +23,7 @@ from typing import Any
 
 import numpy as np
 import torch
-from torch.utils.data import DataLoader, Dataset, WeightedRandomSampler
+from torch.utils.data import DataLoader, Dataset, Sampler, WeightedRandomSampler
 
 from ink3d.compliance import audit_ledger_file, validate_crop_physical_size
 from ink3d.dinovol.loader import normalize_crop_for_dinovol
@@ -84,23 +84,115 @@ def fast_pr_auc(y_true: np.ndarray, y_score: np.ndarray) -> float:
 
 
 def best_threshold_f1(y_true: np.ndarray, y_score: np.ndarray) -> tuple[float, float]:
-    if y_true.size == 0 or y_true.sum() == 0:
+    """Exact distinct-score oracle F1 including the all-positive endpoint."""
+    if y_true.size == 0:
         return 0.5, 0.0
-    best_thr, best_f1 = 0.5, 0.0
-    gt = y_true >= 0.5
-    gt_sum = float(gt.sum())
-    for thr in np.linspace(0.05, 0.90, 18):
-        pred = y_score >= thr
-        inter = float((pred & gt).sum())
-        f1 = (2.0 * inter) / max(float(pred.sum()) + gt_sum, 1.0)
-        if f1 > best_f1:
-            best_f1 = f1
-            best_thr = float(thr)
-    return best_thr, best_f1
+    y_bin = (y_true >= 0.5).astype(np.float64, copy=False)
+    pos = float(y_bin.sum())
+    if pos == 0.0:
+        return 0.5, 0.0
+    order = np.argsort(y_score, kind="mergesort")[::-1]
+    scores_s = y_score[order]
+    y_s = y_bin[order]
+    tps = np.cumsum(y_s)
+    distinct = np.flatnonzero(np.diff(scores_s))
+    thr_idxs = np.r_[distinct, y_s.size - 1]
+    tp_d = tps[thr_idxs]
+    pred_pos = thr_idxs.astype(np.float64) + 1.0
+    f1s = (2.0 * tp_d) / np.maximum(pred_pos + pos, 1.0)
+    best_i = int(np.argmax(f1s))
+    return float(scores_s[thr_idxs[best_i]]), float(f1s[best_i])
+
+
+class QuotaEpochSampler(Sampler[int]):
+    """Deterministic exhaustion-before-repeat domain/scroll quota sampler.
+
+    Eliminates the ~40% unseen-shard inefficiency of `WeightedRandomSampler` by shuffling and
+    exhausting each group's unique shards before repeating any shard, while honoring target
+    domain quotas and an optional per-scroll-family exposure cap (e.g. `<= 0.20`).
+    """
+
+    def __init__(
+        self,
+        domains: list[str],
+        scrolls: list[str],
+        domain_weights: dict[str, float],
+        *,
+        num_samples: int | None = None,
+        max_scroll_share: float = 0.25,
+        seed: int = 42,
+    ) -> None:
+        self.domains = domains
+        self.scrolls = scrolls
+        self.num_samples = int(num_samples or len(domains))
+        self.max_scroll_share = float(max_scroll_share)
+        self.base_seed = int(seed)
+        self.epoch = 0
+
+        # Group indices by domain
+        self.by_domain: dict[str, list[int]] = {}
+        for idx, d in enumerate(domains):
+            self.by_domain.setdefault(d, []).append(idx)
+
+        # Compute per-domain integer draw quotas summing to self.num_samples
+        active_doms = sorted(self.by_domain.keys())
+        raw_w = np.array([max(float(domain_weights.get(d, 1.0)), 1e-4) for d in active_doms], dtype=np.float64)
+        probs = raw_w / raw_w.sum()
+        quotas = np.floor(probs * self.num_samples).astype(np.int64)
+        rem = self.num_samples - int(quotas.sum())
+        if rem > 0:
+            order = np.argsort(-(probs * self.num_samples - quotas))
+            for k in order[:rem]:
+                quotas[k] += 1
+        self.domain_quotas: dict[str, int] = {d: int(q) for d, q in zip(active_doms, quotas)}
+
+    def set_epoch(self, epoch: int) -> None:
+        self.epoch = int(epoch)
+
+    def __len__(self) -> int:
+        return self.num_samples
+
+    def __iter__(self):
+        rng = np.random.default_rng(np.random.SeedSequence([self.base_seed, self.epoch, 7919]))
+        scroll_cap = max(1, int(math.ceil(self.max_scroll_share * self.num_samples)))
+        scroll_used: dict[str, int] = {}
+        chosen: list[int] = []
+
+        # Cycle through each domain's shuffled pool without replacement until its quota is filled
+        for d, quota in self.domain_quotas.items():
+            if quota <= 0:
+                continue
+            pool = list(self.by_domain[d])
+            taken = 0
+            # First pass(es) respecting scroll cap, fallback pass if all remaining pools hit cap
+            for enforce_cap in (True, False):
+                if taken >= quota:
+                    break
+                max_cycles = max(2, (quota // max(len(pool), 1)) + 3)
+                for _ in range(max_cycles):
+                    if taken >= quota:
+                        break
+                    rng.shuffle(pool)
+                    progressed = False
+                    for idx in pool:
+                        if taken >= quota:
+                            break
+                        sc = self.scrolls[idx]
+                        if enforce_cap and scroll_used.get(sc, 0) >= scroll_cap:
+                            continue
+                        chosen.append(idx)
+                        scroll_used[sc] = scroll_used.get(sc, 0) + 1
+                        taken += 1
+                        progressed = True
+                    if not progressed:
+                        break
+
+        rng.shuffle(chosen)
+        return iter(chosen[: self.num_samples])
 
 
 class ShardCubeDataset(Dataset):
-    """Loads pre-built `.npz` 3D training cubes with masked surface & air supervision."""
+    """Loads pre-built `.npz` 3D training cubes with masked surface, normal weights & UV samples."""
 
     def __init__(
         self,
@@ -110,16 +202,20 @@ class ShardCubeDataset(Dataset):
         normalization_scheme: str = "robust",
         augment: bool = True,
         seed: int = 42,
+        max_uv_samples: int = 0,
     ) -> None:
         self.shard_paths = shard_paths
         self.crop_size = crop_size
         self.normalization_scheme = normalization_scheme
         self.augment = augment
         self.base_seed = int(seed)
+        self.max_uv_samples = int(max_uv_samples)
         self.epoch = 0
+        self._draw_counts: dict[tuple[int, int], int] = {}
 
     def set_epoch(self, epoch: int) -> None:
         self.epoch = int(epoch)
+        self._draw_counts.clear()
 
     def __len__(self) -> int:
         return len(self.shard_paths)
@@ -127,19 +223,24 @@ class ShardCubeDataset(Dataset):
     def _item_rng(self, idx: int) -> np.random.Generator:
         wi = torch.utils.data.get_worker_info()
         worker_id = int(wi.id) if wi is not None else 0
-        seq = np.random.SeedSequence([self.base_seed, self.epoch, worker_id, int(idx)])
+        key = (self.epoch, int(idx))
+        draw_id = self._draw_counts.get(key, 0)
+        self._draw_counts[key] = draw_id + 1
+        seq = np.random.SeedSequence([self.base_seed, self.epoch, worker_id, int(idx), draw_id])
         return np.random.default_rng(seq)
 
-    def _random_subcrop(self, arrays: list[np.ndarray], size: int, rng: np.random.Generator) -> list[np.ndarray]:
+    def _random_subcrop(
+        self, arrays: list[np.ndarray], size: int, rng: np.random.Generator
+    ) -> tuple[list[np.ndarray], tuple[int, int, int]]:
         D, H, W = arrays[0].shape
         if D == size and H == size and W == size:
-            return arrays
+            return arrays, (0, 0, 0)
         if D < size or H < size or W < size:
             raise ValueError(f"Shard shape {(D, H, W)} smaller than requested crop_size={size}")
         z0 = int(rng.integers(0, D - size + 1)) if self.augment else (D - size) // 2
         y0 = int(rng.integers(0, H - size + 1)) if self.augment else (H - size) // 2
         x0 = int(rng.integers(0, W - size + 1)) if self.augment else (W - size) // 2
-        return [a[z0 : z0 + size, y0 : y0 + size, x0 : x0 + size] for a in arrays]
+        return [a[z0 : z0 + size, y0 : y0 + size, x0 : x0 + size] for a in arrays], (z0, y0, x0)
 
     def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
         rng = self._item_rng(idx)
@@ -153,24 +254,43 @@ class ShardCubeDataset(Dataset):
             surf_m_explicit = data["surface_mask"].astype(np.float32) if has_explicit_surf_m else None
             if surf_m_explicit is not None and surf_m_explicit.max() > 1.0:
                 surf_m_explicit = surf_m_explicit / 255.0
+            if "ink_loss_weight" in data.files:
+                ilw_raw = data["ink_loss_weight"].astype(np.float32)
+                ink_lw = (ilw_raw / 255.0) if ilw_raw.max() > 1.0 else ilw_raw
+            else:
+                ink_lw = np.ones_like(ink_t, dtype=np.float32)
             is_curated = bool(np.asarray(data["is_curated"]).item()) if "is_curated" in data.files else False
+            src_weight = float(np.asarray(data["source_weight"]).item()) if "source_weight" in data.files else 1.0
+            has_uv = self.max_uv_samples > 0 and "uv_zyx" in data.files
+            if has_uv:
+                uv_zyx = data["uv_zyx"].astype(np.float32).copy()
+                uv_nrm = data["uv_normals_zyx"].astype(np.float32).copy()
+                uv_tgt = data["uv_ink_target"].astype(np.float32).copy()
+                uv_tid = data["uv_tile_id"].astype(np.int32).copy()
+            else:
+                uv_zyx = uv_nrm = uv_tgt = uv_tid = None
 
-        arrays = [ct_raw, ink_t, ink_m, surf_t, off_m]
+        arrays = [ct_raw, ink_t, ink_m, surf_t, off_m, ink_lw]
         if surf_m_explicit is not None:
             arrays.append(surf_m_explicit)
+        crop_offset = (0, 0, 0)
         if self.crop_size is not None:
-            arrays = self._random_subcrop(arrays, self.crop_size, rng)
+            arrays, crop_offset = self._random_subcrop(arrays, self.crop_size, rng)
         if surf_m_explicit is not None:
-            ct_raw, ink_t, ink_m, surf_t, off_m, surf_m = arrays
+            ct_raw, ink_t, ink_m, surf_t, off_m, ink_lw, surf_m = arrays
         else:
-            ct_raw, ink_t, ink_m, surf_t, off_m = arrays
-            # Legacy fallback when shard did not store explicit surface_mask
+            ct_raw, ink_t, ink_m, surf_t, off_m, ink_lw = arrays
             if float((surf_t >= 0.5).mean()) > 0.08:
                 surf_m = np.ones_like(surf_t, dtype=np.float32)
             else:
                 surf_m = (ink_m > 0.05).astype(np.float32)
 
-        # Explicit negative mask for exterior masked air / near-zero voids
+        S_z, S_y, S_x = ct_raw.shape
+        if uv_zyx is not None:
+            uv_zyx[:, 0] -= float(crop_offset[0])
+            uv_zyx[:, 1] -= float(crop_offset[1])
+            uv_zyx[:, 2] -= float(crop_offset[2])
+
         air_m = ((ct_raw <= 3) & (ink_m < 0.05) & (surf_t < 0.2)).astype(np.float32)
 
         if self.normalization_scheme == "percentile":
@@ -179,30 +299,43 @@ class ShardCubeDataset(Dataset):
             ct_norm = normalize_crop_for_dinovol(ct_raw, scheme=self.normalization_scheme)
 
         if self.augment:
-            # Random 3D axis flips
+            dims_sizes = (S_z, S_y, S_x)
             for axis in (0, 1, 2):
                 if rng.random() < 0.5:
                     ct_norm = np.flip(ct_norm, axis=axis)
                     ink_t = np.flip(ink_t, axis=axis)
                     ink_m = np.flip(ink_m, axis=axis)
+                    ink_lw = np.flip(ink_lw, axis=axis)
                     surf_t = np.flip(surf_t, axis=axis)
                     surf_m = np.flip(surf_m, axis=axis)
                     off_m = np.flip(off_m, axis=axis)
                     air_m = np.flip(air_m, axis=axis)
+                    if uv_zyx is not None and uv_nrm is not None:
+                        uv_zyx[:, axis] = float(dims_sizes[axis] - 1) - uv_zyx[:, axis]
+                        uv_nrm[:, axis] = -uv_nrm[:, axis]
 
-            # Random 90-degree rotation in a randomly chosen plane
             k = int(rng.integers(0, 4))
-            if k > 0:
+            if k > 0 and S_z == S_y == S_x:
                 plane = ((0, 1), (0, 2), (1, 2))[int(rng.integers(0, 3))]
                 ct_norm = np.rot90(ct_norm, k=k, axes=plane)
                 ink_t = np.rot90(ink_t, k=k, axes=plane)
                 ink_m = np.rot90(ink_m, k=k, axes=plane)
+                ink_lw = np.rot90(ink_lw, k=k, axes=plane)
                 surf_t = np.rot90(surf_t, k=k, axes=plane)
                 surf_m = np.rot90(surf_m, k=k, axes=plane)
                 off_m = np.rot90(off_m, k=k, axes=plane)
                 air_m = np.rot90(air_m, k=k, axes=plane)
+                if uv_zyx is not None and uv_nrm is not None:
+                    a, b = plane
+                    S_f = float(S_z - 1)
+                    for _ in range(k):
+                        ca, cb = uv_zyx[:, a].copy(), uv_zyx[:, b].copy()
+                        uv_zyx[:, a] = S_f - cb
+                        uv_zyx[:, b] = ca
+                        na, nb = uv_nrm[:, a].copy(), uv_nrm[:, b].copy()
+                        uv_nrm[:, a] = -nb
+                        uv_nrm[:, b] = na
 
-            # NaN-safe intensity contrast/shift/noise jitter (works for both [0,1] and signed robust z-scores)
             if rng.random() < 0.65:
                 gain = float(rng.uniform(0.88, 1.12))
                 bias = float(rng.uniform(-0.08, 0.08))
@@ -214,7 +347,6 @@ class ShardCubeDataset(Dataset):
             if rng.random() < 0.4:
                 sigma = float(rng.uniform(0.01, 0.05))
                 ct_norm = (ct_norm + rng.normal(0.0, sigma, size=ct_norm.shape)).astype(np.float32)
-            # Fast zero-dependency 3D PSF blur / unsharp jitter bridging pooled 9.6um L2 <-> native 8.64/9.36um ESRF physics
             if rng.random() < 0.30:
                 w = float(rng.uniform(0.12, 0.28))
                 c = 1.0 - 2.0 * w
@@ -230,16 +362,49 @@ class ShardCubeDataset(Dataset):
                     alpha = float(rng.uniform(0.25, 0.65))
                     ct_norm = np.clip(ct_norm + alpha * (ct_norm - b3), -10.0, 10.0).astype(np.float32)
 
-        return {
+        sample: dict[str, torch.Tensor] = {
             "ct": torch.from_numpy(np.ascontiguousarray(ct_norm)).unsqueeze(0),
             "ink_target": torch.from_numpy(np.ascontiguousarray(ink_t)).unsqueeze(0),
             "ink_mask": torch.from_numpy(np.ascontiguousarray(ink_m)).unsqueeze(0),
+            "ink_loss_weight": torch.from_numpy(np.ascontiguousarray(ink_lw)).unsqueeze(0),
             "surface_target": torch.from_numpy(np.ascontiguousarray(surf_t)).unsqueeze(0),
             "surface_mask": torch.from_numpy(np.ascontiguousarray(surf_m)).unsqueeze(0),
             "offsheet_neg_mask": torch.from_numpy(np.ascontiguousarray(off_m)).unsqueeze(0),
             "air_neg_mask": torch.from_numpy(np.ascontiguousarray(air_m)).unsqueeze(0),
             "is_curated": torch.tensor(is_curated, dtype=torch.bool),
+            "source_weight": torch.tensor(src_weight, dtype=torch.float32),
         }
+
+        if self.max_uv_samples > 0:
+            M = self.max_uv_samples
+            out_zyx = np.zeros((M, 3), dtype=np.float32)
+            out_nrm = np.zeros((M, 3), dtype=np.float32)
+            out_tgt = np.zeros((M,), dtype=np.float32)
+            out_tid = np.zeros((M,), dtype=np.int32)
+            out_val = np.zeros((M,), dtype=np.bool_)
+            if uv_zyx is not None and uv_nrm is not None and uv_tgt is not None and uv_tid is not None:
+                in_b = (
+                    (uv_zyx[:, 0] >= 2.0) & (uv_zyx[:, 0] <= S_z - 3.0)
+                    & (uv_zyx[:, 1] >= 2.0) & (uv_zyx[:, 1] <= S_y - 3.0)
+                    & (uv_zyx[:, 2] >= 2.0) & (uv_zyx[:, 2] <= S_x - 3.0)
+                )
+                valid_idx = np.flatnonzero(in_b)
+                if valid_idx.size > M:
+                    valid_idx = rng.choice(valid_idx, size=M, replace=False)
+                n_k = int(valid_idx.size)
+                if n_k > 0:
+                    out_zyx[:n_k] = uv_zyx[valid_idx]
+                    out_nrm[:n_k] = uv_nrm[valid_idx]
+                    out_tgt[:n_k] = uv_tgt[valid_idx]
+                    out_tid[:n_k] = uv_tid[valid_idx]
+                    out_val[:n_k] = True
+            sample["uv_zyx"] = torch.from_numpy(out_zyx)
+            sample["uv_normals_zyx"] = torch.from_numpy(out_nrm)
+            sample["uv_ink_target"] = torch.from_numpy(out_tgt)
+            sample["uv_tile_id"] = torch.from_numpy(out_tid)
+            sample["uv_valid"] = torch.from_numpy(out_val)
+
+        return sample
 
 
 @torch.no_grad()
@@ -301,6 +466,9 @@ def train_model(
     use_amp: bool = True,
     scroll_balanced: bool = False,
     domain_weights: dict[str, float] | None = None,
+    max_scroll_share: float = 0.25,
+    max_uv_samples: int = 0,
+    save_every_epoch_ema: bool = False,
     reset_optimizer: bool = False,
     loss_kwargs: dict[str, Any] | None = None,
     device_str: str | None = None,
@@ -317,8 +485,11 @@ def train_model(
         ledger_raw = json.loads(ledger_path.read_text(encoding="utf-8"))
         for r in ledger_raw.get("regions", []):
             cid = str(r.get("cube_id") or Path(str(r.get("shard_file", ""))).stem)
-            if cid:
-                ledger_meta_by_stem[cid] = r
+            if not cid:
+                raise RuntimeError(f"Ledger entry missing cube_id/shard_file in {ledger_path}")
+            if cid in ledger_meta_by_stem:
+                raise RuntimeError(f"Duplicate cube_id {cid!r} detected in audited ledger {ledger_path}")
+            ledger_meta_by_stem[cid] = r
         print(f"Compliance pre-flight PASSED ({count} audited training cubes, 0 violations).", flush=True)
 
     device = torch.device(device_str or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -384,37 +555,45 @@ def train_model(
 
     train_shards, val_shards = split_shards_by_scroll(shards_dir, set(val_scrolls or []))
     if ledger_meta_by_stem:
-        unaudited = [p.name for p in (train_shards + val_shards) if p.stem not in ledger_meta_by_stem]
+        disk_stems = {p.stem for p in (train_shards + val_shards)}
+        ledger_stems = set(ledger_meta_by_stem.keys())
+        unaudited = sorted(disk_stems - ledger_stems)
+        missing_on_disk = sorted(ledger_stems - disk_stems)
         if unaudited:
             raise RuntimeError(
                 f"Refusing to train — {len(unaudited)} shard(s) in {shards_dir} are missing from audited "
                 f"ledger {ledger_path}: {unaudited[:5]}"
             )
+        if missing_on_disk:
+            raise RuntimeError(
+                f"Refusing to train — {len(missing_on_disk)} ledger region(s) in {ledger_path} are missing "
+                f"from {shards_dir}: {missing_on_disk[:5]}"
+            )
     print(f"Device={device} | train_shards={len(train_shards)} | val_shards={len(val_shards)}", flush=True)
 
     train_ds = ShardCubeDataset(
-        train_shards, crop_size=crop_size, normalization_scheme=norm_scheme, augment=True, seed=seed
+        train_shards, crop_size=crop_size, normalization_scheme=norm_scheme, augment=True, seed=seed, max_uv_samples=max_uv_samples
     )
     val_ds = ShardCubeDataset(
-        val_shards, crop_size=crop_size, normalization_scheme=norm_scheme, augment=False, seed=seed + 1
+        val_shards, crop_size=crop_size, normalization_scheme=norm_scheme, augment=False, seed=seed + 1, max_uv_samples=max_uv_samples
     )
 
+    epoch_sampler: QuotaEpochSampler | None = None
     if domain_weights and ledger_meta_by_stem and len(train_shards) > 1:
-        dom_counts: dict[str, int] = {}
-        shard_doms: list[str] = []
-        for sp in train_shards:
-            dom = str(ledger_meta_by_stem.get(sp.stem, {}).get("domain", sp.name.split("_")[0]))
-            shard_doms.append(dom)
-            dom_counts[dom] = dom_counts.get(dom, 0) + 1
-        # Target weight per domain divided by its count, capped so tiny sets never over-repeat > 8x average
-        raw_w = [float(domain_weights.get(d, 1.0)) / float(dom_counts[d]) for d in shard_doms]
-        mean_w = float(np.mean(raw_w))
-        weights = [min(w, mean_w * 8.0) for w in raw_w]
-        sampler = WeightedRandomSampler(weights=weights, num_samples=len(train_shards), replacement=True)
-        train_loader = DataLoader(
-            train_ds, batch_size=batch_size, sampler=sampler, num_workers=num_workers, pin_memory=(device.type == "cuda")
+        shard_doms = [str(ledger_meta_by_stem.get(sp.stem, {}).get("domain", sp.name.split("_")[0])) for sp in train_shards]
+        shard_scrolls = [str(ledger_meta_by_stem.get(sp.stem, {}).get("scroll_id", sp.name.split("_")[0])) for sp in train_shards]
+        epoch_sampler = QuotaEpochSampler(
+            shard_doms,
+            shard_scrolls,
+            domain_weights,
+            num_samples=len(train_shards),
+            max_scroll_share=max_scroll_share,
+            seed=seed,
         )
-        print(f"Using domain-balanced sampling across {len(dom_counts)} domains: {dom_counts}", flush=True)
+        train_loader = DataLoader(
+            train_ds, batch_size=batch_size, sampler=epoch_sampler, num_workers=num_workers, pin_memory=(device.type == "cuda")
+        )
+        print(f"Using exhaustion-before-repeat QuotaEpochSampler (scroll cap={max_scroll_share:.0%}): {epoch_sampler.domain_quotas}", flush=True)
     elif scroll_balanced and len(train_shards) > 1:
         scroll_counts: dict[str, int] = {}
         for sp in train_shards:
@@ -524,6 +703,8 @@ def train_model(
 
     for epoch in range(start_epoch, epochs + 1):
         train_ds.set_epoch(epoch)
+        if epoch_sampler is not None:
+            epoch_sampler.set_epoch(epoch)
         model.train()
         optimizer.zero_grad(set_to_none=True)
         train_loss_sum = 0.0
@@ -535,11 +716,24 @@ def train_model(
             ct = batch["ct"].to(device, non_blocking=True)
             ink_t = batch["ink_target"].to(device, non_blocking=True)
             ink_m = batch["ink_mask"].to(device, non_blocking=True)
+            ink_lw = batch["ink_loss_weight"].to(device, non_blocking=True)
             surf_t = batch["surface_target"].to(device, non_blocking=True)
             surf_m = batch["surface_mask"].to(device, non_blocking=True)
             off_m = batch["offsheet_neg_mask"].to(device, non_blocking=True)
             air_m = batch["air_neg_mask"].to(device, non_blocking=True)
             is_cur = batch["is_curated"].to(device, non_blocking=True)
+            src_w = batch["source_weight"].to(device, non_blocking=True)
+            uv_batch = (
+                {
+                    "uv_zyx": batch["uv_zyx"].to(device, non_blocking=True),
+                    "uv_normals_zyx": batch["uv_normals_zyx"].to(device, non_blocking=True),
+                    "uv_ink_target": batch["uv_ink_target"].to(device, non_blocking=True),
+                    "uv_tile_id": batch["uv_tile_id"].to(device, non_blocking=True),
+                    "uv_valid": batch["uv_valid"].to(device, non_blocking=True),
+                }
+                if "uv_zyx" in batch
+                else None
+            )
 
             window_size = rem_steps if (rem_steps != 0 and step_idx > total_loader_steps - rem_steps) else grad_accum
             with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=amp_enabled):
@@ -553,6 +747,9 @@ def train_model(
                     surface_mask=surf_m,
                     air_neg_mask=air_m,
                     is_curated=is_cur,
+                    ink_loss_weight=ink_lw,
+                    source_weight=src_w,
+                    uv_batch=uv_batch,
                 )
                 scaled_loss = loss / float(window_size)
 
@@ -716,14 +913,23 @@ def train_model(
             "val_off_bleed": val_off_bleed,
             "val_sharp_score": sharp_score,
         }
-        torch.save(ckpt_payload, out_dir / "latest.pt")
+        def _atomic_save(payload: dict[str, Any], target_p: Path) -> None:
+            tmp_p = target_p.with_suffix(".pt.tmp")
+            torch.save(payload, tmp_p)
+            tmp_p.replace(target_p)
+
+        _atomic_save(ckpt_payload, out_dir / "latest.pt")
         (out_dir / "train_history.json").write_text(json.dumps(history, indent=2) + "\n", encoding="utf-8")
+        if save_every_epoch_ema:
+            ema_only = {k: v for k, v in ckpt_payload.items() if k not in ("optimizer", "scheduler", "model")}
+            ema_only["model"] = ema_only["ema_model"]
+            _atomic_save(ema_only, out_dir / f"ema_ep{epoch:02d}.pt")
         if val_auc >= best_val_auc:
             best_val_auc = val_auc
-            torch.save(ckpt_payload, best_path)
+            _atomic_save(ckpt_payload, best_path)
         if sharp_score >= best_sharp_score:
             best_sharp_score = sharp_score
-            torch.save(ckpt_payload, best_sharp_path)
+            _atomic_save(ckpt_payload, best_sharp_path)
 
     print(
         f"Training complete. Best EMA val_roc_auc={best_val_auc:.4f} ({best_path}) | "

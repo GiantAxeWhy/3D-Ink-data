@@ -103,6 +103,7 @@ def main() -> int:
     ap.add_argument("--skip-build", action="store_true")
     ap.add_argument("--epochs", type=int, default=None, help="Auto: 14 on A100/H100 (>=35GB), 12 on L4 (<35GB)")
     ap.add_argument("--unfreeze-blocks", type=int, default=4)
+    ap.add_argument("--freeze-dense-head", action="store_true", help="Keep pretrained PointDenseHead frozen")
     ap.add_argument("--lr", type=float, default=3.5e-5)
     ap.add_argument("--weight-decay", type=float, default=1e-3)
     ap.add_argument("--ema-decay", type=float, default=0.996)
@@ -178,7 +179,7 @@ def main() -> int:
         arch="dinovol",
         freeze_backbone=True,
         unfreeze_last_blocks=args.unfreeze_blocks,
-        unfreeze_dense_head=True,
+        unfreeze_dense_head=not args.freeze_dense_head,
         backbone_lr_mult=0.08,
         dense_head_lr_mult=0.25,
         crop_size=crop_size,
