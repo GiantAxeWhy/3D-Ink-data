@@ -1,0 +1,53 @@
+=== ROUND 8 [8R6 | dinovol640k] | crop=192^3 | bs=1x8 | epochs=6 | lr=2.50e-05 | unfreeze_blocks=0 | unfreeze_dense_head=False ===
+Loss kwargs: {"ink_bce_weight": 1.0, "ink_dice_weight": 0.75, "pos_weight": 1.35, "low_floor": 0.25, "high_ceil": 0.65, "mid_weight": 0.12, "tversky_alpha": 0.65, "tversky_beta": 0.35, "edge_grad_weight": 0.0, "offsheet_bleed_weight": 0.65, "air_neg_weight": 0.35, "surface_loss_weight": 0.45, "uv_proj_bce_weight": 0.5, "uv_local_rank_weight": 0.25, "uv_depth_margin_weight": 0.2, "uv_rank_margin": 0.5, "uv_depth_margin": 0.75}
+Compliance verified: 1699 Round 8 cubes, 0 violations.
+Compliance pre-flight PASSED (1699 audited training cubes, 0 violations).
+Arch=dinovol | norm=robust | total=29.76M | trainable=4.86M | grad_ckpt=True | AMP=True (torch.bfloat16)
+Device=cuda | train_shards=1419 | val_shards=280
+Using exhaustion-before-repeat QuotaEpochSampler (scroll cap=20%): {'l2_curated': 369, 'l2_curated_plus_ink3d': 256, 'native_7.91um_teacher': 142, 'native_8.64um_consensus': 255, 'native_9.36um_consensus': 170, 'native_9.36um_curated': 227}
+Warm-started from EMA weights of /content/round6b_305k_c192_best.pt with fresh optimizer/schedule.
+Resumed from /content/round6b_305k_c192_best.pt at epoch 1 (best_val_auc=-1.0000, best_sharp=-1000000000.0000)
+Epoch 001/006 | train=2.2480 | val=2.1525 | AUC=0.6999 (val_l2_curated=0.7233 val_native_8.64um=0.7249 val_native_8.64um_blind=0.7220 val_native_9.36um=0.6294) | AP=0.2467 | F1=0.3009@0.13 | surfDice=0.3098 | bleed=0.095 | sharp=0.7369 | lr=2.47e-05
+Epoch 002/006 | train=2.0116 | val=2.0278 | AUC=0.6966 (val_l2_curated=0.7369 val_native_8.64um=0.7172 val_native_8.64um_blind=0.6983 val_native_9.36um=0.6340) | AP=0.2557 | F1=0.3121@0.21 | surfDice=0.3293 | bleed=0.118 | sharp=0.7342 | lr=2.13e-05
+Epoch 003/006 | train=1.9484 | val=1.9665 | AUC=0.6975 (val_l2_curated=0.7420 val_native_8.64um=0.7207 val_native_8.64um_blind=0.6879 val_native_9.36um=0.6394) | AP=0.2672 | F1=0.3214@0.27 | surfDice=0.3293 | bleed=0.132 | sharp=0.7336 | lr=1.52e-05
+Epoch 004/006 | train=1.9242 | val=1.9371 | AUC=0.6989 (val_l2_curated=0.7453 val_native_8.64um=0.7204 val_native_8.64um_blind=0.6865 val_native_9.36um=0.6435) | AP=0.2750 | F1=0.3279@0.29 | surfDice=0.3283 | bleed=0.142 | sharp=0.7340 | lr=8.41e-06
+Epoch 005/006 | train=1.9026 | val=1.9248 | AUC=0.6989 (val_l2_curated=0.7470 val_native_8.64um=0.7196 val_native_8.64um_blind=0.6836 val_native_9.36um=0.6456) | AP=0.2806 | F1=0.3324@0.30 | surfDice=0.3242 | bleed=0.146 | sharp=0.7329 | lr=3.20e-06
+Epoch 006/006 | train=1.9012 | val=1.9193 | AUC=0.6996 (val_l2_curated=0.7478 val_native_8.64um=0.7196 val_native_8.64um_blind=0.6840 val_native_9.36um=0.6470) | AP=0.2836 | F1=0.3349@0.31 | surfDice=0.3207 | bleed=0.149 | sharp=0.7328 | lr=1.25e-06
+Training complete. Best EMA val_roc_auc=0.6999 (/content/3D-Ink-data/checkpoints/dinovol640k_r8_8r6_c192/best.pt) | Best sharp_score=0.7369 (/content/3D-Ink-data/checkpoints/dinovol640k_r8_8r6_c192/best_sharp.pt)
+Backed up Round 8 [8r6] checkpoints & epoch EMAs -> /content/drive/MyDrive/vesuvius_3d_ink/round8_clean_direct_recto_c192
+
+=== Round 8 [8R6] COMPLETE in 4.81 hours ===
+=== ROUND 8 [8B | dinovol640k] | crop=192^3 | bs=1x8 | epochs=4 | lr=1.00e-05 | unfreeze_blocks=0 | unfreeze_dense_head=False ===
+Loss kwargs: {"ink_bce_weight": 1.0, "ink_dice_weight": 0.75, "pos_weight": 1.35, "low_floor": 0.25, "high_ceil": 0.65, "mid_weight": 0.12, "tversky_alpha": 0.65, "tversky_beta": 0.35, "edge_grad_weight": 0.0, "offsheet_bleed_weight": 0.65, "air_neg_weight": 0.35, "surface_loss_weight": 0.3, "uv_proj_bce_weight": 0.5, "uv_local_rank_weight": 0.25, "uv_depth_margin_weight": 0.2, "uv_rank_margin": 0.5, "uv_depth_margin": 0.75}
+Compliance verified: 1699 Round 8 cubes, 0 violations.
+Compliance pre-flight PASSED (1699 audited training cubes, 0 violations).
+Arch=dinovol | norm=robust | total=70.59M | trainable=5.95M | grad_ckpt=True | AMP=True (torch.bfloat16)
+Device=cuda | train_shards=1419 | val_shards=280
+Using exhaustion-before-repeat QuotaEpochSampler (scroll cap=20%): {'l2_curated': 369, 'l2_curated_plus_ink3d': 256, 'native_7.91um_teacher': 142, 'native_8.64um_consensus': 255, 'native_9.36um_consensus': 170, 'native_9.36um_curated': 227}
+Warm-started from EMA weights of /content/round7_c192_best.pt with fresh optimizer/schedule.
+Resumed from /content/round7_c192_best.pt at epoch 1 (best_val_auc=-1.0000, best_sharp=-1000000000.0000)
+Epoch 001/004 | train=1.7147 | val=1.6863 | AUC=0.7234 (val_l2_curated=0.7653 val_native_8.64um=0.7283 val_native_8.64um_blind=0.7309 val_native_9.36um=0.6691) | AP=0.3146 | F1=0.3479@0.32 | surfDice=0.5681 | bleed=0.113 | sharp=0.7974 | lr=9.36e-06
+Epoch 002/004 | train=1.6984 | val=1.6767 | AUC=0.7222 (val_l2_curated=0.7649 val_native_8.64um=0.7251 val_native_8.64um_blind=0.7286 val_native_9.36um=0.6704) | AP=0.3177 | F1=0.3488@0.33 | surfDice=0.5694 | bleed=0.113 | sharp=0.7963 | lr=6.07e-06
+Epoch 003/004 | train=1.6942 | val=1.6709 | AUC=0.7204 (val_l2_curated=0.7641 val_native_8.64um=0.7210 val_native_8.64um_blind=0.7256 val_native_9.36um=0.6710) | AP=0.3186 | F1=0.3491@0.34 | surfDice=0.5699 | bleed=0.115 | sharp=0.7944 | lr=2.20e-06
+Epoch 004/004 | train=1.6978 | val=1.6685 | AUC=0.7192 (val_l2_curated=0.7630 val_native_8.64um=0.7184 val_native_8.64um_blind=0.7243 val_native_9.36um=0.6712) | AP=0.3183 | F1=0.3486@0.34 | surfDice=0.5699 | bleed=0.116 | sharp=0.7931 | lr=5.00e-07
+Training complete. Best EMA val_roc_auc=0.7234 (/content/3D-Ink-data/checkpoints/dinovol640k_r8_8b_c192/best.pt) | Best sharp_score=0.7974 (/content/3D-Ink-data/checkpoints/dinovol640k_r8_8b_c192/best_sharp.pt)
+Backed up Round 8 [8b] checkpoints & epoch EMAs -> /content/drive/MyDrive/vesuvius_3d_ink/round8_clean_direct_recto_c192
+
+=== Round 8 [8B] COMPLETE in 3.92 hours ===
+=== ROUND 8 [8C | dinovol640k] | crop=192^3 | bs=1x8 | epochs=4 | lr=1.50e-05 | unfreeze_blocks=0 | unfreeze_dense_head=False ===
+Loss kwargs: {"ink_bce_weight": 1.0, "ink_dice_weight": 0.75, "pos_weight": 1.35, "low_floor": 0.25, "high_ceil": 0.65, "mid_weight": 0.12, "tversky_alpha": 0.65, "tversky_beta": 0.35, "edge_grad_weight": 0.0, "offsheet_bleed_weight": 0.65, "air_neg_weight": 0.35, "surface_loss_weight": 0.3, "uv_proj_bce_weight": 0.5, "uv_local_rank_weight": 0.25, "uv_depth_margin_weight": 0.2, "uv_rank_margin": 0.5, "uv_depth_margin": 0.75}
+Compliance verified: 1699 Round 8 cubes, 0 violations.
+Compliance pre-flight PASSED (1699 audited training cubes, 0 violations).
+Arch=dinovol | norm=robust | total=70.59M | trainable=5.95M | grad_ckpt=True | AMP=True (torch.bfloat16)
+Device=cuda | train_shards=1419 | val_shards=280
+Using exhaustion-before-repeat QuotaEpochSampler (scroll cap=20%): {'l2_curated': 369, 'l2_curated_plus_ink3d': 256, 'native_7.91um_teacher': 142, 'native_8.64um_consensus': 255, 'native_9.36um_consensus': 170, 'native_9.36um_curated': 227}
+Warm-started from EMA weights of /content/round5_c192_best.pt with fresh optimizer/schedule.
+Resumed from /content/round5_c192_best.pt at epoch 1 (best_val_auc=-1.0000, best_sharp=-1000000000.0000)
+Epoch 001/004 | train=1.9755 | val=1.8432 | AUC=0.6925 (val_l2_curated=0.7498 val_native_8.64um=0.7373 val_native_8.64um_blind=0.6235 val_native_9.36um=0.6593) | AP=0.2396 | F1=0.2948@0.20 | surfDice=0.5528 | bleed=0.103 | sharp=0.7650 | lr=1.40e-05
+Epoch 002/004 | train=1.8388 | val=1.7613 | AUC=0.6898 (val_l2_curated=0.7480 val_native_8.64um=0.7315 val_native_8.64um_blind=0.6204 val_native_9.36um=0.6594) | AP=0.2497 | F1=0.2984@0.25 | surfDice=0.5553 | bleed=0.113 | sharp=0.7618 | lr=9.11e-06
+Epoch 003/004 | train=1.8116 | val=1.7206 | AUC=0.6885 (val_l2_curated=0.7459 val_native_8.64um=0.7262 val_native_8.64um_blind=0.6219 val_native_9.36um=0.6599) | AP=0.2615 | F1=0.3037@0.29 | surfDice=0.5544 | bleed=0.121 | sharp=0.7595 | lr=3.29e-06
+Epoch 004/004 | train=1.8066 | val=1.7037 | AUC=0.6875 (val_l2_curated=0.7437 val_native_8.64um=0.7225 val_native_8.64um_blind=0.6234 val_native_9.36um=0.6604) | AP=0.2680 | F1=0.3066@0.31 | surfDice=0.5533 | bleed=0.125 | sharp=0.7580 | lr=7.50e-07
+Training complete. Best EMA val_roc_auc=0.6925 (/content/3D-Ink-data/checkpoints/dinovol640k_r8_8c_c192/best.pt) | Best sharp_score=0.7650 (/content/3D-Ink-data/checkpoints/dinovol640k_r8_8c_c192/best_sharp.pt)
+Backed up Round 8 [8c] checkpoints & epoch EMAs -> /content/drive/MyDrive/vesuvius_3d_ink/round8_clean_direct_recto_c192
+
+=== Round 8 [8C] COMPLETE in 3.92 hours ===

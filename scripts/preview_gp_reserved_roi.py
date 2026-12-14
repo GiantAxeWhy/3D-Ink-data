@@ -174,6 +174,8 @@ def main() -> int:
     ap.add_argument("--overlap", type=float, default=0.25)
     ap.add_argument("--tta-mode", type=int, choices=(1, 4, 8), default=4)
     ap.add_argument("--surface-gate-alpha", type=float, default=0.20)
+    ap.add_argument("--surface-gate-member-index", type=int, default=None)
+    ap.add_argument("--tile-mode", choices=("legacy", "centered", "global_lattice"), default="centered")
     args = ap.parse_args()
 
     manifest = json.loads(args.reserved_manifest.read_text(encoding="utf-8"))
@@ -221,6 +223,8 @@ def main() -> int:
             level=0,
             tta_mode=args.tta_mode,
             surface_gate_alpha=args.surface_gate_alpha,
+            surface_gate_member_index=args.surface_gate_member_index,
+            tile_mode=args.tile_mode,
         )
 
         ct_roi = read_subvolume_padded(vol, z_range[0], z_range[1], y_range[0], y_range[1], x_range[0], x_range[1])

@@ -43,6 +43,16 @@ ROUND8_DOMAIN_WEIGHTS: dict[str, float] = {
     "l2_curated_plus_ink3d": 1.8,
 }
 
+# Native-heavy domain mix (~71% native 7.91/8.64/9.36 um, 29% curated L2) for Route B final sprint (`8r6_ft`)
+ROUND8_NATIVE_DOMAIN_WEIGHTS: dict[str, float] = {
+    "native_8.64um_consensus": 2.8,
+    "native_9.36um_curated": 2.0,
+    "native_9.36um_consensus": 1.8,
+    "native_7.91um_teacher": 1.2,
+    "l2_curated": 2.0,
+    "l2_curated_plus_ink3d": 1.2,
+}
+
 MODE_PRESETS: dict[str, dict[str, Any]] = {
     "8r6": {
         "epochs": 6,
@@ -71,11 +81,13 @@ MODE_PRESETS: dict[str, dict[str, Any]] = {
         },
     },
     "8r6_ft": {
-        "epochs": 4,
-        "lr": 1.2e-5,
+        "epochs": 5,
+        "lr": 2.0e-5,
+        "ema_decay": 0.990,
         "unfreeze_blocks": 2,
         "unfreeze_dense_head": False,
         "max_uv_samples": 4096,
+        "domain_weights": ROUND8_NATIVE_DOMAIN_WEIGHTS,
         "loss_kwargs": {
             "ink_bce_weight": 1.0,
             "ink_dice_weight": 0.75,
@@ -85,8 +97,8 @@ MODE_PRESETS: dict[str, dict[str, Any]] = {
             "mid_weight": 0.12,
             "tversky_alpha": 0.65,
             "tversky_beta": 0.35,
-            "edge_grad_weight": 0.0,
-            "offsheet_bleed_weight": 0.65,
+            "edge_grad_weight": 0.25,
+            "offsheet_bleed_weight": 0.70,
             "air_neg_weight": 0.35,
             "surface_loss_weight": 0.45,
             "uv_proj_bce_weight": 0.50,
@@ -221,6 +233,7 @@ def main() -> int:
     ap.add_argument("--skip-build", action="store_true")
     ap.add_argument("--epochs", type=int, default=None)
     ap.add_argument("--lr", type=float, default=None)
+    ap.add_argument("--ema-decay", type=float, default=None)
     ap.add_argument("--unfreeze-blocks", type=int, default=None)
     ap.add_argument("--unfreeze-dense-head", action="store_true", default=None)
     ap.add_argument("--freeze-dense-head", action="store_true")
@@ -233,6 +246,7 @@ def main() -> int:
     preset = MODE_PRESETS[args.mode]
     epochs = int(args.epochs if args.epochs is not None else preset["epochs"])
     lr = float(args.lr if args.lr is not None else preset["lr"])
+    ema_decay = float(args.ema_decay if args.ema_decay is not None else preset.get("ema_decay", 0.996))
     unfreeze_blocks = int(args.unfreeze_blocks if args.unfreeze_blocks is not None else preset["unfreeze_blocks"])
     if args.freeze_dense_head:
         unfreeze_dh = False
@@ -251,7 +265,9 @@ def main() -> int:
     is_305k = args.mode.startswith("8r6")
     if args.warm_start.exists():
         _meta = torch.load(args.warm_start, map_location="cpu", weights_only=False)
-        _emb = int(_meta.get("model_config", {}).get("embed_dim", 480))
+        _mcfg = _meta.get("model_config", {})
+        _dvcfg = _mcfg.get("dinovol_model_config", {}) if isinstance(_mcfg, dict) else {}
+        _emb = int(_dvcfg.get("embed_dim", _mcfg.get("embed_dim", 480)))
         is_305k = _emb <= 320
         bb_tag = "dinovol305k" if is_305k else "dinovol640k"
         del _meta
@@ -316,11 +332,11 @@ def main() -> int:
         grad_accum=ga,
         lr=lr,
         weight_decay=1e-3,
-        ema_decay=0.996,
+        ema_decay=ema_decay,
         num_workers=2,
         seed=args.seed,
         use_amp=True,
-        domain_weights=ROUND8_DOMAIN_WEIGHTS,
+        domain_weights=preset.get("domain_weights", ROUND8_DOMAIN_WEIGHTS),
         max_scroll_share=args.max_scroll_share,
         max_uv_samples=int(preset["max_uv_samples"]),
         save_every_epoch_ema=True,
