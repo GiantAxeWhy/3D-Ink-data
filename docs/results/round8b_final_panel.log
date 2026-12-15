@@ -1,0 +1,172 @@
+Loading 3 EMA checkpoints ONCE onto cuda {
+  "r5": {
+    "path": "/content/round6b_305k_c192_best.pt",
+    "sha256_head": "14d1e75cd08f521d",
+    "bytes": 406827285
+  },
+  "r6": {
+    "path": "/content/3D-Ink-data/checkpoints/dinovol305k_r8_8r6_ft_c192/ema_ep05.pt",
+    "sha256_head": "7a567bc12d7ebece",
+    "bytes": 119175819
+  },
+  "r7": {
+    "path": "/content/round8_8b_ep04.pt",
+    "sha256_head": "885911f8894ca583",
+    "bytes": 282484939
+  }
+}
+
+================ Single-Pass 3-Model Panel: nat864_0009B (PHerc0009B/20250919125754) ================
+  [Timing] 20/100 tiles in 306.3s (15.32s/tile, est ROI total ~25.5m)
+  Completed 3-model forward pass in 1538.06s (100 tiles).
+  Top-5 configs on nat864_0009B (by Local64 AUC):
+    r5_r7_samebb|gate=r7|a=0.20          | AUC=0.8503 | L64=0.8271 | AP=0.7057 | CP=1.49x | CN=1.21x | D0-D4.5=+0.0766 | FWHM=9.647
+    r5_r7_samebb|gate=self|a=0.00        | AUC=0.8508 | L64=0.8270 | AP=0.7062 | CP=1.40x | CN=1.14x | D0-D4.5=+0.0752 | FWHM=10.049
+    triple_r7_40|gate=self|a=0.00        | AUC=0.8495 | L64=0.8270 | AP=0.7019 | CP=1.44x | CN=1.25x | D0-D4.5=+0.0760 | FWHM=10.375
+    triple_r7_40|gate=r7|a=0.20          | AUC=0.8476 | L64=0.8259 | AP=0.6984 | CP=1.53x | CN=1.33x | D0-D4.5=+0.0768 | FWHM=9.895
+    r5_r7_samebb|gate=self|a=0.20        | AUC=0.8500 | L64=0.8256 | AP=0.7058 | CP=1.43x | CN=1.16x | D0-D4.5=+0.0674 | FWHM=9.903
+
+================ Single-Pass 3-Model Panel: nat936_0814 (PHerc0814/20250925161630) ================
+  [Timing] 20/30 tiles in 309.0s (15.45s/tile, est ROI total ~7.7m)
+  Completed 3-model forward pass in 468.82s (30 tiles).
+  Top-5 configs on nat936_0814 (by Local64 AUC):
+    r5_solo|gate=r7|a=0.20               | AUC=0.7258 | L64=0.7153 | AP=0.6682 | CP=1.36x | CN=1.02x | D0-D4.5=+0.0190 | FWHM=None
+    r5_solo|gate=r7|a=0.50               | AUC=0.7270 | L64=0.7152 | AP=0.6695 | CP=1.70x | CN=1.28x | D0-D4.5=+0.0219 | FWHM=None
+    r5_solo|gate=self|a=0.00             | AUC=0.7249 | L64=0.7150 | AP=0.6668 | CP=1.21x | CN=0.91x | D0-D4.5=+0.0171 | FWHM=None
+    r5_solo|gate=self|a=0.20             | AUC=0.7250 | L64=0.7139 | AP=0.6664 | CP=1.24x | CN=0.93x | D0-D4.5=+0.0157 | FWHM=None
+    r5_solo|gate=self|a=0.50             | AUC=0.7249 | L64=0.7108 | AP=0.6652 | CP=1.30x | CN=0.96x | D0-D4.5=+0.0136 | FWHM=None
+
+================ P0.3 PHerc0814 Stripe, Tiling & Branch Diagnostic ================
+PHerc0814 Diagnostic complete: {
+  "legacy_tiling": {
+    "tile_mode": "legacy",
+    "lattice_offset": 0,
+    "y_starts_global": [
+      3718
+    ],
+    "ink": {
+      "auc_d0": 0.6426,
+      "local64_d0": 0.5927,
+      "stripe_band_fft_frac": 0.3042,
+      "mean_prob": 0.2941
+    },
+    "decoder": {
+      "auc_d0": 0.6158,
+      "local64_d0": 0.5717,
+      "stripe_band_fft_frac": 0.2805,
+      "mean_prob": 0.639
+    },
+    "shortcut": {
+      "auc_d0": 0.6426,
+      "local64_d0": 0.6061,
+      "stripe_band_fft_frac": 0.2148,
+      "mean_prob": 0.1508
+    },
+    "surface": {
+      "auc_d0": 0.5062,
+      "local64_d0": 0.5012,
+      "stripe_band_fft_frac": 0.3615,
+      "mean_prob": 0.696
+    }
+  },
+  "centered_tiling": {
+    "tile_mode": "centered",
+    "lattice_offset": 0,
+    "y_starts_global": [
+      3694
+    ],
+    "ink": {
+      "auc_d0": 0.6232,
+      "local64_d0": 0.5957,
+      "stripe_band_fft_frac": 0.3016,
+      "mean_prob": 0.3146
+    }
+  },
+  "global_lattice_0": {
+    "tile_mode": "global_lattice",
+    "lattice_offset": 0,
+    "y_starts_global": [
+      3552,
+      3648,
+      3744,
+      3840
+    ],
+    "ink": {
+      "auc_d0": 0.6469,
+      "local64_d0": 0.5932,
+      "stripe_band_fft_frac": 0.3256,
+      "mean_prob": 0.3142
+    }
+  },
+  "global_lattice_37": {
+    "tile_mode": "global_lattice",
+    "lattice_offset": 37,
+    "y_starts_global": [
+      3589,
+      3685,
+      3781
+    ],
+    "ink": {
+      "auc_d0": 0.6106,
+      "local64_d0": 0.5958,
+      "stripe_band_fft_frac": 0.3106,
+      "mean_prob": 0.3156
+    }
+  }
+}
+
+================ Single-Pass 3-Model Panel: blind864_0306B (PHerc0306B/20261028110559) ================
+  [Timing] 20/100 tiles in 301.0s (15.05s/tile, est ROI total ~25.1m)
+  Completed 3-model forward pass in 1531.01s (100 tiles).
+  Top-5 configs on blind864_0306B (by Local64 AUC):
+    r5_r7_samebb|gate=self|a=0.00        | AUC=0.7050 | L64=0.7678 | AP=0.4406 | CP=1.54x | CN=1.45x | D0-D4.5=+0.0287 | FWHM=8.778
+    r5_r7_samebb|gate=self|a=0.20        | AUC=0.7039 | L64=0.7653 | AP=0.4402 | CP=1.61x | CN=1.52x | D0-D4.5=+0.0279 | FWHM=8.488
+    r5_r7_samebb|gate=r7|a=0.20          | AUC=0.7033 | L64=0.7641 | AP=0.4402 | CP=1.69x | CN=1.60x | D0-D4.5=+0.0311 | FWHM=8.256
+    r5_solo|gate=self|a=0.00             | AUC=0.6663 | L64=0.7604 | AP=0.4128 | CP=1.36x | CN=1.25x | D0-D4.5=+0.0226 | FWHM=None
+    r5_solo|gate=self|a=0.20             | AUC=0.6651 | L64=0.7595 | AP=0.4112 | CP=1.39x | CN=1.28x | D0-D4.5=+0.0210 | FWHM=None
+
+================ Single-Pass 3-Model Panel: curL2_0009B (PHerc0009B/20250919125754) ================
+  [Timing] 20/50 tiles in 296.7s (14.83s/tile, est ROI total ~12.4m)
+  Completed 3-model forward pass in 763.03s (50 tiles).
+  Top-5 configs on curL2_0009B (by Local64 AUC):
+    r7_solo|gate=self|a=0.00             | AUC=0.9069 | L64=0.8383 | AP=0.8530 | CP=3.68x | CN=3.01x | D0-D4.5=+0.2349 | FWHM=5.74
+    r7_solo|gate=self|a=0.20             | AUC=0.9063 | L64=0.8371 | AP=0.8522 | CP=4.16x | CN=3.40x | D0-D4.5=+0.2340 | FWHM=5.523
+    r7_solo|gate=r7|a=0.20               | AUC=0.9063 | L64=0.8371 | AP=0.8522 | CP=4.16x | CN=3.40x | D0-D4.5=+0.2340 | FWHM=5.523
+    r7_solo|gate=self|a=0.50             | AUC=0.9050 | L64=0.8349 | AP=0.8506 | CP=5.33x | CN=4.35x | D0-D4.5=+0.2326 | FWHM=5.204
+    r7_solo|gate=r7|a=0.50               | AUC=0.9050 | L64=0.8349 | AP=0.8506 | CP=5.33x | CN=4.35x | D0-D4.5=+0.2326 | FWHM=5.204
+
+================ Single-Pass 3-Model Panel: curL2_0814 (PHerc0814/20260226000000) ================
+  [Timing] 20/120 tiles in 310.1s (15.50s/tile, est ROI total ~31.0m)
+  Completed 3-model forward pass in 1835.71s (120 tiles).
+  Top-5 configs on curL2_0814 (by Local64 AUC):
+    triple_r7_20|gate=self|a=0.00        | AUC=0.8373 | L64=0.8513 | AP=0.7769 | CP=1.49x | CN=1.36x | D0-D4.5=+0.0795 | FWHM=9.9
+    triple_r7_10|gate=self|a=0.00        | AUC=0.8367 | L64=0.8502 | AP=0.7711 | CP=1.47x | CN=1.33x | D0-D4.5=+0.0773 | FWHM=10.093
+    r6_solo|gate=self|a=0.00             | AUC=0.8479 | L64=0.8501 | AP=0.7818 | CP=1.42x | CN=1.33x | D0-D4.5=+0.0908 | FWHM=10.447
+    triple_r7_20|gate=self|a=0.20        | AUC=0.8381 | L64=0.8496 | AP=0.7784 | CP=1.54x | CN=1.40x | D0-D4.5=+0.0763 | FWHM=9.589
+    triple_r7_10|gate=self|a=0.20        | AUC=0.8375 | L64=0.8489 | AP=0.7727 | CP=1.51x | CN=1.37x | D0-D4.5=+0.0732 | FWHM=9.843
+
+================ Single-Pass 3-Model Panel: curNat936_w044 (PHerc0139/20260115000000) ================
+  [Timing] 20/50 tiles in 309.5s (15.48s/tile, est ROI total ~12.9m)
+  Completed 3-model forward pass in 783.23s (50 tiles).
+  Top-5 configs on curNat936_w044 (by Local64 AUC):
+    r5_solo|gate=r7|a=1.00               | AUC=0.7966 | L64=0.7707 | AP=0.7205 | CP=4.84x | CN=2.44x | D0-D4.5=+0.0380 | FWHM=5.769
+    r5_solo|gate=r7|a=0.50               | AUC=0.7848 | L64=0.7695 | AP=0.7086 | CP=2.34x | CN=1.47x | D0-D4.5=+0.0329 | FWHM=6.904
+    r5_solo|gate=r7|a=0.20               | AUC=0.7763 | L64=0.7671 | AP=0.6995 | CP=1.88x | CN=1.26x | D0-D4.5=+0.0299 | FWHM=8.037
+    r5_solo|gate=self|a=0.00             | AUC=0.7714 | L64=0.7663 | AP=0.6942 | CP=1.68x | CN=1.17x | D0-D4.5=+0.0279 | FWHM=8.934
+    r5_solo|gate=self|a=0.20             | AUC=0.7735 | L64=0.7637 | AP=0.6962 | CP=1.76x | CN=1.22x | D0-D4.5=+0.0262 | FWHM=8.596
+
+================ FINAL ROUND 7 PANEL LEADERBOARD (TOP 12 BY NATIVE LOCAL64 AUC) ================
+r5_r7_samebb|gate=self|a=0.00        | NatL64=0.7657 | MacL64=0.7779 | MacAUC=0.7677 | AP=0.6513 | CP=1.73x | CN=1.42x | Dgain=+0.0583
+r5_solo|gate=self|a=0.00             | NatL64=0.7639 | MacL64=0.7773 | MacAUC=0.7626 | AP=0.6430 | CP=1.50x | CN=1.12x | Dgain=+0.0496
+r5_solo|gate=r7|a=0.20               | NatL64=0.7633 | MacL64=0.7769 | MacAUC=0.7640 | AP=0.6450 | CP=1.66x | CN=1.22x | Dgain=+0.0518
+r5_r7_samebb|gate=r7|a=0.20          | NatL64=0.7633 | MacL64=0.7759 | MacAUC=0.7681 | AP=0.6521 | CP=1.90x | CN=1.55x | Dgain=+0.0602
+r5_solo|gate=self|a=0.20             | NatL64=0.7626 | MacL64=0.7763 | MacAUC=0.7633 | AP=0.6436 | CP=1.54x | CN=1.14x | Dgain=+0.0450
+r5_r7_samebb|gate=self|a=0.20        | NatL64=0.7626 | MacL64=0.7755 | MacAUC=0.7678 | AP=0.6519 | CP=1.81x | CN=1.49x | Dgain=+0.0547
+r5_solo|gate=r7|a=0.50               | NatL64=0.7609 | MacL64=0.7750 | MacAUC=0.7659 | AP=0.6468 | CP=2.02x | CN=1.48x | Dgain=+0.0550
+r5_solo|gate=self|a=0.50             | NatL64=0.7590 | MacL64=0.7734 | MacAUC=0.7643 | AP=0.6445 | CP=1.62x | CN=1.20x | Dgain=+0.0380
+r5_r7_samebb|gate=r7|a=0.50          | NatL64=0.7580 | MacL64=0.7713 | MacAUC=0.7675 | AP=0.6517 | CP=2.30x | CN=1.86x | Dgain=+0.0630
+r5_r7_samebb|gate=self|a=0.50        | NatL64=0.7562 | MacL64=0.7704 | MacAUC=0.7673 | AP=0.6525 | CP=2.00x | CN=1.64x | Dgain=+0.0494
+triple_r7_40|gate=self|a=0.00        | NatL64=0.7404 | MacL64=0.7679 | MacAUC=0.7739 | AP=0.6668 | CP=1.89x | CN=1.67x | Dgain=+0.0736
+r5_solo|gate=r7|a=1.00               | NatL64=0.7391 | MacL64=0.7586 | MacAUC=0.7615 | AP=0.6441 | CP=4.07x | CN=2.98x | Dgain=+0.0603
+
+All panel evaluations finished in 147.0 min -> /content/round8b_final_panel_out/round7_panel_summary.json

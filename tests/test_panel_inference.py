@@ -412,3 +412,40 @@ def test_p03_dinovol_return_diagnostics_and_rolling_panel_sampling() -> None:
     p_s7 = float(torch.sigmoid(torch.tensor(2.0)))
     assert np.allclose(stacks["A5"], p_i5, atol=1e-4)
     assert np.allclose(stacks["B57"], p_i5 * p_s7, atol=1e-4)
+
+
+def test_submission_runner_config_and_sha256_verification(tmp_path: Path) -> None:
+    """Verify frozen official submission runner weights, <= 2.5 mm compliance, and fail-closed SHA-256."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "run_submission_infer",
+        Path(__file__).resolve().parents[1] / "scripts" / "run_submission_infer.py",
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    assert len(mod.SUBMISSION_MODELS) == 3
+    assert abs(sum(float(m["weight"]) for m in mod.SUBMISSION_MODELS) - 1.0) < 1e-6
+    assert mod.FROZEN_CROP_SIZE == 192
+    assert mod.FROZEN_TILE_MODE == "centered"
+
+    from ink3d.compliance import validate_crop_physical_size
+
+    for px in (8.640, 9.362, 9.612):
+        phys = validate_crop_physical_size((mod.FROZEN_CROP_SIZE,) * 3, px)
+        assert phys["max_mm"] <= 2.5
+
+    # Missing file without download must fail closed
+    with pytest.raises(FileNotFoundError):
+        mod.ensure_submission_weights(tmp_path / "empty_weights", download_missing=False)
+
+    # Corrupted file must fail closed on SHA-256 check when pinned
+    bad_dir = tmp_path / "bad_weights"
+    bad_dir.mkdir()
+    for m in mod.SUBMISSION_MODELS:
+        (bad_dir / m["filename"]).write_bytes(b"corrupted-checkpoint-bytes")
+    if not str(mod.SUBMISSION_MODELS[0]["sha256"]).startswith("PENDING_"):
+        with pytest.raises(RuntimeError, match="SHA-256 mismatch"):
+            mod.ensure_submission_weights(bad_dir, download_missing=False, verify_sha256=True)
