@@ -258,19 +258,28 @@ def load_dual_reader_consensus_2d(
     high_thr: float = 0.62,
     max_disagreement: float = 0.22,
     timeout: int = 120,
-) -> tuple[np.ndarray, np.ndarray | None]:
-    """Load 2D dual-reader ink maps (`reader-v4` + `argus-v3`) and build an agreement mask.
+    return_disagreement: bool = False,
+    strict_shape: bool = True,
+) -> tuple[Any, ...]:
+    """Load 2D dual-reader ink maps and build agreement mask (+ optional raw disagreement map `|p1-p2|`).
 
-    Pixels where both readers agree (both confident ink, both confident background, or within
-    `max_disagreement`) receive their averaged probability and `supervision = True`. Pixels
-    where the two readers strongly disagree are masked out (`supervision = False`) so teacher
-    hallucinations are not distilled into the 3D student.
+    Fail-closed on shape mismatch when `strict_shape=True` (prevents silent fallback to an
+    unmasked single reader!). When `return_disagreement=True`, returns `(avg_u8, agree_bool, diff_u8)`.
     """
     p1 = load_ink_map_2d(primary_url, timeout=timeout)
     if not secondary_url:
+        if return_disagreement:
+            return p1, None, None
         return p1, None
     p2 = load_ink_map_2d(secondary_url, timeout=timeout)
     if p1.shape != p2.shape:
+        if strict_shape:
+            raise ValueError(
+                f"Dual-reader shape mismatch (fail-closed): primary={p1.shape} vs secondary={p2.shape} "
+                f"({primary_url} vs {secondary_url})"
+            )
+        if return_disagreement:
+            return p1, None, None
         return p1, None
 
     if p1.dtype == np.uint8 and p2.dtype == np.uint8:
@@ -278,15 +287,22 @@ def load_dual_reader_consensus_2d(
         hi_u8 = int(round(high_thr * 255.0))
         diff_u8 = int(round(max_disagreement * 255.0))
         avg = ((p1.astype(np.uint16) + p2.astype(np.uint16)) >> 1).astype(np.uint8)
-        diff = np.abs(p1.astype(np.int16) - p2.astype(np.int16))
+        diff = np.abs(p1.astype(np.int16) - p2.astype(np.int16)).astype(np.uint8)
         agree = ((p1 >= hi_u8) & (p2 >= hi_u8)) | ((p1 <= lo_u8) & (p2 <= lo_u8)) | (diff <= diff_u8)
+        if return_disagreement:
+            return avg, agree, diff
         return avg, agree
 
     p1_f = (p1.astype(np.float32) / 255.0) if p1.dtype == np.uint8 else p1.astype(np.float32)
     p2_f = (p2.astype(np.float32) / 255.0) if p2.dtype == np.uint8 else p2.astype(np.float32)
     avg_f = 0.5 * (p1_f + p2_f)
-    agree = ((p1_f >= high_thr) & (p2_f >= high_thr)) | ((p1_f <= low_thr) & (p2_f <= low_thr)) | (np.abs(p1_f - p2_f) <= max_disagreement)
-    return np.rint(np.clip(avg_f, 0.0, 1.0) * 255.0).astype(np.uint8), agree
+    diff_f = np.abs(p1_f - p2_f)
+    agree = ((p1_f >= high_thr) & (p2_f >= high_thr)) | ((p1_f <= low_thr) & (p2_f <= low_thr)) | (diff_f <= max_disagreement)
+    avg_u8 = np.rint(np.clip(avg_f, 0.0, 1.0) * 255.0).astype(np.uint8)
+    if return_disagreement:
+        diff_out = np.rint(np.clip(diff_f, 0.0, 1.0) * 255.0).astype(np.uint8)
+        return avg_u8, agree, diff_out
+    return avg_u8, agree
 
 
 def compute_grid_normals(surface: TifXYZSurface) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -411,6 +427,7 @@ class ProjectedCropTargets:
     positive_ink_voxels: int
     ink_loss_weight: np.ndarray | None = None  # (D, H, W) float32 normal-distance Gaussian weight in [0, 1]
     uv_samples: dict[str, np.ndarray] | None = None  # Floating-point supervised UV samples for direct recto loss
+    reader_disagreement: np.ndarray | None = None  # (D, H, W) float32 in [0, 1] for dual-reader confidence
 
 
 def project_2d_ink_to_3d_crop(
@@ -420,6 +437,7 @@ def project_2d_ink_to_3d_crop(
     crop_shape_zyx: tuple[int, int, int],
     *,
     supervision_mask_2d: np.ndarray | None = None,
+    disagreement_2d: np.ndarray | None = None,
     uv_mapping: UVGridMapping | None = None,
     protected_surface_mask: np.ndarray | None = None,
     guard_dilate_iters: int = 1,
@@ -431,6 +449,9 @@ def project_2d_ink_to_3d_crop(
     ink_positive_threshold: float = 0.5,
     sample_stride_uv: int | None = None,
     max_uv_samples: int = 0,
+    uv_bce_samples: int = 0,
+    uv_rank_samples: int = 0,
+    uv_border_margin: float | None = None,
     uv_tile_size: int = 64,
     sample_rng: np.random.Generator | None = None,
 ) -> ProjectedCropTargets:
@@ -538,6 +559,12 @@ def project_2d_ink_to_3d_crop(
     ink_raw = ink_2d[vv_f, uu_f]
     ink_f = (ink_raw.astype(np.float32) / 255.0) if ink_raw.dtype == np.uint8 else ink_raw.astype(np.float32, copy=False)
 
+    if disagreement_2d is not None:
+        dis_raw = disagreement_2d[vv_f, uu_f]
+        dis_f = (dis_raw.astype(np.float32) / 255.0) if dis_raw.dtype == np.uint8 else dis_raw.astype(np.float32, copy=False)
+    else:
+        dis_f = None
+
     if supervision_mask_2d is not None:
         sup_f = supervision_mask_2d[vv_f, uu_f] > 0
     else:
@@ -610,6 +637,21 @@ def project_2d_ink_to_3d_crop(
         offset_weights=ink_weights,
         weight_max_arr=ink_w_max,
     )
+    dis_vol: np.ndarray | None = None
+    if dis_f is not None:
+        dis_sum = np.zeros((D, H, W), dtype=np.float32)
+        _splat_offsets(
+            ink_offsets,
+            dis_f,
+            dis_sum,
+            None,
+            point_mask=sup_f,
+            offset_weights=ink_weights,
+            weight_max_arr=None,
+        )
+        dis_vol = np.zeros((D, H, W), dtype=np.float32)
+        on_tmp = ink_cnt > 0
+        dis_vol[on_tmp] = np.clip(dis_sum[on_tmp] / ink_cnt[on_tmp], 0.0, 1.0)
 
     # 2. Tight center-inclusive recto surface slab (projected from ALL valid mesh points)
     n_surf_half = max(1, int(round(surface_slab_half_voxels / 0.5))) if surface_slab_half_voxels > 0 else 0
@@ -648,8 +690,10 @@ def project_2d_ink_to_3d_crop(
 
     # Optional floating-point supervised UV samples for direct differentiable recto supervision
     uv_samples: dict[str, np.ndarray] | None = None
-    if max_uv_samples > 0:
-        margin_in = max(ink_slab_half_voxels, 2.0)
+    split_uv_mode = (uv_bce_samples > 0) or (uv_rank_samples > 0)
+    if split_uv_mode or max_uv_samples > 0:
+        default_margin = 5.0 if split_uv_mode else max(ink_slab_half_voxels, 2.0)
+        margin_in = float(uv_border_margin) if uv_border_margin is not None else default_margin
         strict_in = (
             (pz_f >= margin_in) & (pz_f < D - margin_in)
             & (py_f >= margin_in) & (py_f < H - margin_in)
@@ -660,39 +704,58 @@ def project_2d_ink_to_3d_crop(
         cand_idxs = np.flatnonzero(strict_in)
         if cand_idxs.size > 0:
             rng_s = sample_rng or np.random.default_rng(0)
-            if cand_idxs.size > max_uv_samples:
-                # Stratified sampling: keep up to half positives & half negatives when both exist
-                pos_c = cand_idxs[ink_f[cand_idxs] >= ink_positive_threshold]
-                neg_c = cand_idxs[ink_f[cand_idxs] < ink_positive_threshold]
+            ts = max(1, int(uv_tile_size))
+
+            def _pack_uv(sel: np.ndarray, prefix: str) -> dict[str, np.ndarray]:
+                v_orig_s = vv_f[sel] * mapping.downsample
+                u_orig_s = uu_f[sel] * mapping.downsample
+                tv = (v_orig_s // ts).astype(np.int32)
+                tu = (u_orig_s // ts).astype(np.int32)
+                tile_id = (tv * 65536 + tu).astype(np.int32)
+                d_out: dict[str, np.ndarray] = {
+                    f"{prefix}zyx": np.stack([pz_f[sel], py_f[sel], px_f[sel]], axis=-1).astype(np.float32),
+                    f"{prefix}normals_zyx": np.stack([nz_f[sel], ny_f[sel], nx_f[sel]], axis=-1).astype(np.float32),
+                    f"{prefix}ink_target": ink_f[sel].astype(np.float32),
+                    f"{prefix}tile_id": tile_id,
+                }
+                if dis_f is not None:
+                    d_out[f"{prefix}disagree"] = dis_f[sel].astype(np.float32)
+                return d_out
+
+            def _stratified_select(cands: np.ndarray, max_n: int) -> np.ndarray:
+                if cands.size <= max_n:
+                    return cands
+                pos_c = cands[ink_f[cands] >= ink_positive_threshold]
+                neg_c = cands[ink_f[cands] < ink_positive_threshold]
                 if pos_c.size > 0 and neg_c.size > 0:
-                    n_pos = min(pos_c.size, max_uv_samples // 2)
-                    n_neg = min(neg_c.size, max_uv_samples - n_pos)
-                    rem = max_uv_samples - n_pos - n_neg
+                    n_pos = min(pos_c.size, max_n // 2)
+                    n_neg = min(neg_c.size, max_n - n_pos)
+                    rem = max_n - n_pos - n_neg
                     if rem > 0:
                         if pos_c.size - n_pos >= rem:
                             n_pos += rem
                         elif neg_c.size - n_neg >= rem:
                             n_neg += rem
-                    sel = np.concatenate([
+                    return np.concatenate([
                         rng_s.choice(pos_c, size=n_pos, replace=False),
                         rng_s.choice(neg_c, size=n_neg, replace=False),
                     ])
-                else:
-                    sel = rng_s.choice(cand_idxs, size=max_uv_samples, replace=False)
+                return rng_s.choice(cands, size=max_n, replace=False)
+
+            uv_samples = {}
+            if split_uv_mode:
+                uv_samples["uv_nat_pos_rate"] = np.float32((ink_f[cand_idxs] >= ink_positive_threshold).mean())
+                if uv_bce_samples > 0:
+                    # Natural-distribution uniform random sample (zero prior shift!)
+                    sel_bce = cand_idxs if cand_idxs.size <= uv_bce_samples else rng_s.choice(cand_idxs, size=uv_bce_samples, replace=False)
+                    uv_samples.update(_pack_uv(sel_bce, "uv_bce_"))
+                if uv_rank_samples > 0:
+                    # Stratified sample strictly for within-tile ranking & normal depth margin
+                    sel_rk = _stratified_select(cand_idxs, uv_rank_samples)
+                    uv_samples.update(_pack_uv(sel_rk, "uv_rank_"))
             else:
-                sel = cand_idxs
-            ts = max(1, int(uv_tile_size))
-            v_orig_s = vv_f[sel] * mapping.downsample
-            u_orig_s = uu_f[sel] * mapping.downsample
-            tv = (v_orig_s // ts).astype(np.int32)
-            tu = (u_orig_s // ts).astype(np.int32)
-            tile_id = (tv * 65536 + tu).astype(np.int32)
-            uv_samples = {
-                "uv_zyx": np.stack([pz_f[sel], py_f[sel], px_f[sel]], axis=-1).astype(np.float32),
-                "uv_normals_zyx": np.stack([nz_f[sel], ny_f[sel], nx_f[sel]], axis=-1).astype(np.float32),
-                "uv_ink_target": ink_f[sel].astype(np.float32),
-                "uv_tile_id": tile_id,
-            }
+                sel = _stratified_select(cand_idxs, max_uv_samples)
+                uv_samples.update(_pack_uv(sel, "uv_"))
 
     return ProjectedCropTargets(
         ink_target=ink_target,
@@ -703,4 +766,5 @@ def project_2d_ink_to_3d_crop(
         positive_ink_voxels=positive_ink_voxels,
         ink_loss_weight=ink_w_max,
         uv_samples=uv_samples,
+        reader_disagreement=dis_vol,
     )

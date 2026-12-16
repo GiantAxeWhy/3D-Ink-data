@@ -241,28 +241,56 @@ class DinovolInkUNet3D(nn.Module):
         freeze_all: bool = True,
         unfreeze_last_blocks: int = 0,
         freeze_dense_head: bool | None = None,
+        unfreeze_vit_blocks: int | None = None,
+        unfreeze_cnn_stages: int | None = None,
+        unfreeze_norm: bool | None = None,
     ) -> None:
-        """Freeze entire DINOVOL backbone (Phase A) or unfreeze last N blocks + top CNN stages + dense_head (Phase B)."""
+        """Control DINOVOL backbone & dense_head trainability with decoupled ViT/CNN/norm switches.
+
+        Legacy behavior (`unfreeze_vit_blocks is None and unfreeze_cnn_stages is None`):
+          `unfreeze_last_blocks > 0` unfreezes last N ViT blocks, top norms, and last 2 CNN stages.
+        Round 9 decoupled behavior (when either `unfreeze_vit_blocks` or `unfreeze_cnn_stages` is set):
+          Unfreezes ONLY the explicitly requested counts of ViT blocks, CNN stages, and top norms
+          (so `unfreeze_vit_blocks=1, unfreeze_cnn_stages=0` NEVER secretly unfreezes CNN stages!).
+        """
+        decoupled = (
+            unfreeze_vit_blocks is not None
+            or unfreeze_cnn_stages is not None
+            or unfreeze_norm is not None
+        )
+        vit_n = int(unfreeze_vit_blocks or 0) if decoupled else int(unfreeze_last_blocks)
+        cnn_n = int(unfreeze_cnn_stages or 0) if decoupled else (2 if unfreeze_last_blocks > 0 else 0)
+        norm_on = bool(unfreeze_norm) if (decoupled and unfreeze_norm is not None) else (
+            (not decoupled) and unfreeze_last_blocks > 0
+        )
+
         for p in self.backbone.parameters():
             p.requires_grad_(not freeze_all)
-        self._backbone_frozen = freeze_all and (unfreeze_last_blocks <= 0)
 
-        if freeze_all and unfreeze_last_blocks > 0:
-            blocks = getattr(self.backbone, "blocks", [])
-            for blk in list(blocks)[-unfreeze_last_blocks:]:
-                for p in blk.parameters():
-                    p.requires_grad_(True)
-            for norm_attr in ("norm", "fc_norm"):
-                mod = getattr(self.backbone, norm_attr, None)
-                if mod is not None:
-                    for p in mod.parameters():
+        any_bb_unfrozen = (not freeze_all)
+        if freeze_all:
+            if vit_n > 0:
+                blocks = getattr(self.backbone, "blocks", [])
+                for blk in list(blocks)[-vit_n:]:
+                    for p in blk.parameters():
                         p.requires_grad_(True)
-            dp = getattr(self.backbone, "down_projection", None)
-            if dp is not None and hasattr(dp, "stages"):
-                for st in list(dp.stages)[-2:]:
-                    for p in st.parameters():
-                        p.requires_grad_(True)
-            self._backbone_frozen = False
+                    any_bb_unfrozen = True
+            if norm_on:
+                for norm_attr in ("norm", "fc_norm"):
+                    mod = getattr(self.backbone, norm_attr, None)
+                    if mod is not None:
+                        for p in mod.parameters():
+                            p.requires_grad_(True)
+                        any_bb_unfrozen = True
+            if cnn_n > 0:
+                dp = getattr(self.backbone, "down_projection", None)
+                if dp is not None and hasattr(dp, "stages"):
+                    for st in list(dp.stages)[-cnn_n:]:
+                        for p in st.parameters():
+                            p.requires_grad_(True)
+                        any_bb_unfrozen = True
+
+        self._backbone_frozen = freeze_all and (not any_bb_unfrozen)
 
         if self.dense_head is not None:
             if freeze_dense_head is None:
@@ -273,6 +301,14 @@ class DinovolInkUNet3D(nn.Module):
             for p in self.dense_head.parameters():
                 p.requires_grad_(not dh_freeze)
             self._dense_head_frozen = dh_freeze
+
+    def reset_ink_readout(self) -> None:
+        """Re-initialize final 1x1x1 decoder ink readout (`ink_head[-1]`) for 640k branch repair."""
+        last = self.ink_head[-1]
+        if isinstance(last, nn.Conv3d):
+            nn.init.kaiming_normal_(last.weight, mode="fan_out", nonlinearity="linear")
+            if last.bias is not None:
+                nn.init.constant_(last.bias, -1.5)
 
     def train(self, mode: bool = True) -> "DinovolInkUNet3D":
         super().train(mode)

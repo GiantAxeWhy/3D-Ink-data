@@ -168,7 +168,9 @@ class PointDenseHead(nn.Module):
                 trunk.permute(0, 4, 1, 2, 3),
             )
 
-        use_ckpt = self.training and torch.is_grad_enabled() and any(p.requires_grad for p in self.parameters())
+        inputs_need_grad = token_grid_bchw.requires_grad or any(s.requires_grad for s in skips)
+        params_need_grad = any(p.requires_grad for p in self.parameters())
+        use_ckpt = torch.is_grad_enabled() and ((self.training and params_need_grad) or inputs_need_grad)
         for z0 in range(0, Dt, z_chunk):
             z1 = min(Dt, z0 + z_chunk)
             t_sl = tok_rs[:, :, z0:z1]
