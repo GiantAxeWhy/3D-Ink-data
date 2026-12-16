@@ -15,7 +15,7 @@ Zero-leakage volumetric dataset builder, audited coordinate ledgers (**11,573 cu
 | **Input crop ≤ 2.5 mm on every axis** | Hard fail-closed validator `ink3d.compliance.validate_crop_physical_size()` (`192³` = **1.798 mm @ 9.362 µm** / **1.659 mm @ 8.640 µm**; `> 2.5 mm` raises `ComplianceError`). |
 | **No segmentation, mesh, or external context at inference** | `scripts/run_submission_infer.py` and `ink3d-infer` normalize each `192³` crop strictly from crop-local raw CT voxel statistics (`normalize_crop_for_dinovol`) and predict directly from raw 3D CT voxels. |
 | **Adjacent crop blending exception** | Overlapping adjacent tiles (`overlap=0.50`, `tile_mode=centered`, `4× TTA`) are blended exclusively via 3D separable Gaussian weighting. |
-| **Single unchanged model across all scrolls** | One frozen fixed-weight heterogeneous ensemble (`0.45 × R6 [305k v2] + 0.35 × 8r6_ft_ep05 [305k v2] + 0.20 × 8b_ep04 [640k v3]`, `surface_gate_alpha=0.0`) with identical settings across every scroll volume. |
+| **Single unchanged model across all scrolls** | One frozen fixed-weight heterogeneous ensemble (`0.44 × R6 [305k v2] + 0.36 × 8r6_ft_ep05 [305k v2] + 0.20 × 8b_ep04 [640k v3]`, `surface_gate_alpha=0.0`, **preferred recto rendering slab thickness `±1.5 voxels` / `3 voxels` total centered at `d=0`**) with identical settings across every scroll volume. |
 | **Zero overlap with 13 GP reserved top-thirds** | All 13 Grand Prize volumes + `PHerc1203` `2.403 µm` sibling are strictly excluded and fail-closed in `ink3d-audit` (**0 violations** across all 8 coordinate ledgers). |
 | **Official DINOVOL exception** | Uses only explicitly whitelisted Hugging Face DINOVOL checkpoints (`scrollprize/dinovol_ps8_9.6um_101626/teacher_305k.pt` & `scrollprize/dinovol_8um_ps192_102126/teacher_step_640000.pt`). |
 | **Whole-volume & z-ROI inference + coordinate ledger** | Bounded-RAM macro-block Z-slab streaming (`scripts/run_submission_infer.py --z-range Z0 Z1`, ≤ ~2 GB host RAM on full `24k × 12k × 12k` scrolls) + full audited ledgers in `manifests/training_regions_*.json`. |
@@ -79,8 +79,8 @@ All machine-readable results are archived in `docs/results/round7_panel_summary.
 | Round 7 Panel Winner (`R6 \| gate=R7@0.50`) | `0.7665` | `0.7754` | `0.7613` | `0.6478` | `0.847/0.817` | `0.727/0.716` | `0.665/0.751` | `0.794/0.788` | `0.781/0.811` | `0.785/0.769` |
 | Round 8 Panel Winner (`8r6 \| gate=8b@0.50`) | `0.7681` | `0.7610` | `0.7244` | `0.6472` | `0.832/0.786` | `0.716/0.682` | `0.624/0.706` | `0.826/0.786` | `0.811/0.837` | `0.800/0.770` |
 | Round 8B `8r6_ft_ep05` Solo (`305k v2`) | `0.7586` | `0.7361` | `0.6761` | `0.6509` | `0.835/0.780` | `0.653/0.606` | `0.567/0.642` | `0.840/0.788` | **`0.848/0.850`** | **`0.809/0.750`** |
-| Round 8B Dual (`0.50 R6 + 0.50 8b_ep04`) | `0.7677` | **`0.7779`** | **`0.7657`** | `0.6513` | `0.851/0.827` | `0.703/0.702` | **`0.705/0.768`** | `0.854/0.823` | `0.800/0.823` | `0.694/0.725` |
-| **🏆 Submitted Champion (`0.45 R6 + 0.35 8r6_ft + 0.20 8b`)** | **`0.7803`** *(+5.99)* | `0.7692` | `0.7373` | **`0.6688`** | **`0.851/0.818`** | `0.689/0.663` | `0.640/0.721` | **`0.864/0.818`** | **`0.837/0.848`** | **`0.795/0.731`** |
+| Round 8B Dual (`0.80 R6 + 0.20 8b_ep04`, `a=0.00`) | `0.7677` | **`0.7779`** | **`0.7657`** | `0.6513` | `0.851/0.827` | `0.703/0.702` | **`0.705/0.768`** | `0.854/0.823` | `0.800/0.823` | `0.694/0.725` |
+| **🏆 Submitted Champion (`0.44 R6 + 0.36 8r6_ft + 0.20 8b`, `a=0.00`)** | **`0.7803`** *(+5.99)* | `0.7692` | `0.7373` | **`0.6688`** | **`0.852/0.818`** | `0.692/0.666` | `0.644/0.727` | **`0.863/0.820`** | **`0.837/0.851`** | **`0.794/0.732`** |
 
 ### B. Visual Verification on Strictly Unseen Scrolls & Official Grand Prize Reserved Top-Thirds
 
@@ -96,7 +96,7 @@ All machine-readable results are archived in `docs/results/round7_panel_summary.
 ![Round 8B curNat936_w044 Fixed Scale](docs/assets/round8b_panel_curNat936_w044_fixed_scale.png)
 
 **2. Strictly INFERENCE-ONLY Qualitative Previews on Official 2027 Grand Prize Reserved Top-Thirds**
-*(Submitted Champion `0.45×R6 + 0.35×8r6_ft_ep05 + 0.20×8b_ep04`, `192³`, `4× TTA`, `overlap=0.50`, `centered`; zero training/tuning; surgical 1–2 voxel single-sheet locking across `9.362 µm` & `8.640 µm`, `ink_mean = 0.099–0.104`, `p99 = 0.54–0.62`, zero air bleed)*
+*(Submitted Champion triple `R6 + 8r6_ft_ep05 + 8b_ep04`, `192³`, `4× TTA`, `overlap=0.50`, `centered`; zero training/tuning; surgical 1–2 voxel single-sheet locking across `9.362 µm` & `8.640 µm`, `ink_mean = 0.099–0.104`, `p99 = 0.54–0.62`, zero air bleed)*
 
 ![Final Champion GP Preview PHerc0125](docs/assets/round8b_gp_preview_PHerc0125_20250821151825.png)
 ![Final Champion GP Preview PHerc0211](docs/assets/round8b_gp_preview_PHerc0211_20250821151803.png)

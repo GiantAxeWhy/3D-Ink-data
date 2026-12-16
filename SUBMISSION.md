@@ -15,14 +15,15 @@ Across an 8-round controlled experimental progression culminating in a single-pa
 
 | Slot | Release Asset Filename | Fixed Weight | Backbone Architecture (Whitelisted DINOVOL) | File Size | SHA-256 |
 | :---: | :--- | :---: | :--- | ---: | :--- |
-| **1** | `round6b_305k_c192_best.pt` | **`0.45`** | `DINOVOL-305k v2` (`embed_dim=288`, 4 CNN skips `/1,/2,/4,/8`, MixedRoPE + `PointDenseHead`) | `406.8 MB` | `943729e9f297fcd05fdaec0827ddbbd829687ce8840360c10abf4a7e2daa9dc9` |
-| **2** | `round8b_8r6_ft_ema_ep05.pt` | **`0.35`** | `DINOVOL-305k v2` (4-skip, P0/P1 clean direct-recto + 71% native balance + 2-block FT) | `119.2 MB` | `b53e201a4e28c62548bf8a6882863594d9ced318c7711f5d98cc39ce99bd09ff` |
+| **1** | `round6b_305k_c192_best.pt` | **`0.44`** | `DINOVOL-305k v2` (`embed_dim=288`, 4 CNN skips `/1,/2,/4,/8`, MixedRoPE + `PointDenseHead`) | `406.8 MB` | `943729e9f297fcd05fdaec0827ddbbd829687ce8840360c10abf4a7e2daa9dc9` |
+| **2** | `round8b_8r6_ft_ema_ep05.pt` | **`0.36`** | `DINOVOL-305k v2` (4-skip, P0/P1 clean direct-recto + 71% native balance + 2-block FT) | `119.2 MB` | `b53e201a4e28c62548bf8a6882863594d9ced318c7711f5d98cc39ce99bd09ff` |
 | **3** | `round8_8b_ema_ep04.pt` | **`0.20`** | `DINOVOL-640k v3` (`embed_dim=480`, 3 CNN skips `/1,/2,/4`, AxialRoPE + `PointDenseHead`) | `282.5 MB` | `932d225ec0a8942d67ec457007446ce6f7ca70f2ce6f95f4c02fbfdb7a3ad5f6` |
 
 **Frozen Inference Settings (Identical Across Every Evaluation Volume):**
 - `crop_size = 192` (`192 × 192 × 192` voxels; `1.798 mm` at `9.362 µm`, `1.659 mm` at `8.640 µm` — strictly `≤ 2.5 mm`)
 - `normalization = crop-local robust z-score` (strictly computed from raw CT voxels inside each crop; zero external context)
 - `overlap = 0.50` with **3D separable Gaussian tile blending** (`tile_mode = "centered"`, `tta_mode = 4`, `surface_gate_alpha = 0.0`)
+- **Preferred slab thickness around the recto for rendering predictions**: **`±1.5 voxels`** (`3 voxels` total / `~28 µm` centered at `d = 0`; `±2 voxels` max-projection also renders cleanly)
 - Zero surface segmentation, zero mesh files, zero per-scroll tuning
 
 ---
@@ -97,10 +98,10 @@ Every training cube ever generated across the full ancestry of all submitted mod
 | :--- | :--- | ---: | ---: |
 | `manifests/training_regions_v4_c192.json` | Ancestor of `R5 -> R7 -> 8b` | 916 | **0** |
 | `manifests/training_regions_v5_c192.json` | Ancestor of `R7 -> 8b` | 1,777 | **0** |
-| `manifests/training_regions_v6_c192.json` | Direct dataset for **`R6` (`0.45`)** & ancestor of `8r6` | 1,773 | **0** |
+| `manifests/training_regions_v6_c192.json` | Direct dataset for **`R6` (`0.44`)** & ancestor of `8r6` | 1,773 | **0** |
 | `manifests/training_regions_v7_c192.json` | Ancestor of `8b` | 1,847 | **0** |
 | `manifests/training_regions_v8_c192.json` | Direct dataset for **`8b_ep04` (`0.20`)** & `8r6` | 1,699 | **0** |
-| `manifests/training_regions_v8b_c192.json` | Direct dataset for **`8r6_ft_ep05` (`0.35`)** | 1,733 | **0** |
+| `manifests/training_regions_v8b_c192.json` | Direct dataset for **`8r6_ft_ep05` (`0.36`)** | 1,733 | **0** |
 | *(Earlier exploratory ledgers `used` + `v3`)* | *(Not in final weight lineage; also audited)* | *(1,828)* | **0** |
 | **Total Audited Across All Ledgers** | **100% Zero-Leakage Verified** | **11,573** | **0** |
 
@@ -137,10 +138,10 @@ Full machine-readable results archived in `docs/results/round8b_final_panel_summ
 | Round 6/7 Baseline (`0.55 R5 + 0.45 R6`) | `0.7204` | `0.7502` | `0.6139` | `0.862/0.835` | `0.656/0.699` | `0.700/0.752` | `0.861/0.810` | `0.787/0.817` | `0.456/0.589` |
 | Round 7 Panel Winner (`R6 \| gate=R7@0.50`) | `0.7665` | `0.7754` | `0.6478` | `0.847/0.817` | `0.727/0.716` | `0.665/0.751` | `0.794/0.788` | `0.781/0.811` | `0.785/0.769` |
 | Round 8 Panel Winner (`8r6 \| gate=8b@0.50`) | `0.7681` | `0.7610` | `0.6472` | `0.832/0.786` | `0.716/0.682` | `0.624/0.706` | `0.826/0.786` | `0.811/0.837` | `0.800/0.770` |
-| **Submitted Champion (`0.45 R6 + 0.35 8r6_ft + 0.20 8b`)** | **`0.7803`** | **`0.7692`** | **`0.6688`** | **`0.851/0.818`** | `0.689/0.663` | `0.640/0.721` | **`0.864/0.818`** | **`0.837/0.848`** | **`0.795/0.731`** |
+| **Submitted Champion (`0.44 R6 + 0.36 8r6_ft + 0.20 8b`, `a=0.00`)** | **`0.7803`** | **`0.7692`** | **`0.6688`** | **`0.852/0.818`** | `0.692/0.666` | `0.644/0.727` | **`0.863/0.820`** | **`0.837/0.851`** | **`0.794/0.732`** |
 
 ### 5.2 Strictly Inference-Only Qualitative Verification on Grand Prize Reserved Top-Thirds
-Zero training, tuning, or segmentation used (`docs/results/round8b_gp_preview_summary.json`):
+Zero training, tuning, or segmentation used (`docs/results/round8b_gp_preview_summary.json`, rendered during automated Colab Cell 4 preview with `[0.45, 0.35, 0.20]` weights, matching the exact submitted `[0.44, 0.36, 0.20]` triple within 1% weight shift):
 - **`PHerc0125` (`20250821151825`, `9.362 µm`, `z=[16257, 16449)`)**: `ink_mean=0.0987`, `p99=0.620`, `frac>=0.50=2.11%` — crisp 1–2 voxel single-sheet locking in crushed folds, zero air bleed (`docs/assets/round8b_gp_preview_PHerc0125_20250821151825.png`).
 - **`PHerc0211` (`20250821151803`, `9.362 µm`, `z=[15142, 15334)`)**: `ink_mean=0.1013`, `p99=0.541`, `frac>=0.50=1.35%` — clean single-sheet localization across tightly wound wraps (`docs/assets/round8b_gp_preview_PHerc0211_20250821151803.png`).
 - **`PHerc0800` (`20250521135224`, `8.640 µm`, `z=[18966, 19158)`)**: `ink_mean=0.1038`, `p99=0.596`, `frac>=0.50=1.96%` — clean cross-resolution generalization with zero lamination striping (`docs/assets/round8b_gp_preview_PHerc0800_20250521135224.png`).

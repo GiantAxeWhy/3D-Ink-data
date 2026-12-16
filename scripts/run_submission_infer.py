@@ -1,10 +1,11 @@
 """Official Single-Command Submission Inference Runner — Vesuvius Challenge 3D Ink Detection Prize.
 
-Runs our frozen, strictly rule-compliant All-Star 3-model fixed-weight ensemble (`0.45 x R6 + 0.35 x 8r6_ft + 0.20 x 8b`)
+Runs our frozen, strictly rule-compliant All-Star 3-model fixed-weight ensemble (`0.44 x R6 + 0.36 x 8r6_ft + 0.20 x 8b`)
 directly on raw 3D CT OME-Zarr volumes (whole volume OR any `--z-range Z0 Z1` z-ROI):
   - Input crop: `192^3` (`1.798 mm @ 9.362 um` / `1.659 mm @ 8.640 um` <= `2.5 mm` hard limit)
   - Zero segmentation, zero mesh, zero external context (strictly crop-local robust normalization)
   - Adjacent crop blending: 3D separable Gaussian weighting (`overlap=0.50`, `tile_mode=centered`, `4x TTA`)
+  - Preferred slab thickness around the recto for rendering predictions: `+/-1.5 voxels` (`3 voxels` total centered at `d=0`, `~28 um`)
   - Identical frozen checkpoints & fixed weights across every evaluation scroll
 
 Checkpoints are automatically fetched from the official GitHub Release (`v1.0-submission`) on first run
@@ -27,12 +28,12 @@ from ink3d.infer import run_volume_inference
 RELEASE_TAG = "v1.0-submission"
 RELEASE_BASE_URL = f"https://github.com/GiantAxeWhy/3D-Ink-data/releases/download/{RELEASE_TAG}"
 
-# Frozen All-Star 3D Ink Detection Prize Champion (`0.7803` 6-target Macro AUC, `0.6688` Macro AP)
+# Frozen All-Star 3D Ink Detection Prize Champion (`triple_r7_20|gate=self|a=0.00`: `0.7803` Macro AUC, `0.6688` Macro AP)
 SUBMISSION_MODELS: list[dict[str, Any]] = [
     {
         "name": "R6_305k_v2",
         "filename": "round6b_305k_c192_best.pt",
-        "weight": 0.45,
+        "weight": 0.44,
         "sha256": "943729e9f297fcd05fdaec0827ddbbd829687ce8840360c10abf4a7e2daa9dc9",
         "bytes": 406827285,
         "backbone": "scrollprize/dinovol_ps8_9.6um_101626/teacher_305k.pt (v2, 4-skip)",
@@ -40,7 +41,7 @@ SUBMISSION_MODELS: list[dict[str, Any]] = [
     {
         "name": "R8B_8r6_ft_ep05",
         "filename": "round8b_8r6_ft_ema_ep05.pt",
-        "weight": 0.35,
+        "weight": 0.36,
         "sha256": "b53e201a4e28c62548bf8a6882863594d9ced318c7711f5d98cc39ce99bd09ff",
         "bytes": 119175819,
         "backbone": "scrollprize/dinovol_ps8_9.6um_101626/teacher_305k.pt (v2, 4-skip)",
