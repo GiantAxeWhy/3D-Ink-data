@@ -175,12 +175,18 @@ MODE_PRESETS: dict[str, dict[str, Any]] = {
 }
 
 
-def compute_source_weight_ref(ledger_path: Path, domain_weights: dict[str, float]) -> float:
+def compute_source_weight_ref(
+    ledger_path: Path,
+    domain_weights: dict[str, float],
+    exclude_scrolls: set[str] | None = None,
+) -> float:
     """Compute exact fixed reference weight `w_ref` from active training domains."""
     raw = json.loads(ledger_path.read_text(encoding="utf-8"))
     by_dom: dict[str, list[float]] = {}
     for r in raw.get("regions", []):
         if r.get("split") == "val" or str(r.get("domain", "")).startswith("val_"):
+            continue
+        if exclude_scrolls and str(r.get("scroll_id", "")) in exclude_scrolls:
             continue
         dom = str(r.get("domain", ""))
         sw = float(r.get("source_weight", DOMAIN_DEFAULT_SOURCE_WEIGHT.get(dom, 0.85)))
@@ -227,6 +233,10 @@ def main() -> int:
     ap.add_argument("--max-optimizer-steps", type=int, default=None)
     ap.add_argument("--reset-ink-readout", action="store_true")
     ap.add_argument("--no-l2sp", action="store_true")
+    ap.add_argument("--l2sp-decoder", type=float, default=None, help="Override L2-SP lambda for decoder group")
+    ap.add_argument("--l2sp-local-stem", type=float, default=None, help="Override L2-SP lambda for local_stem group")
+    ap.add_argument("--exclude-train-scrolls", nargs="*", default=None, help="Optional train scroll IDs to exclude (e.g. PHerc0343P)")
+    ap.add_argument("--run-tag", type=str, default=None, help="Optional suffix for isolated checkpoint/backup naming")
     ap.add_argument("--seed", type=int, default=901)
     ap.add_argument("--val-scrolls", nargs="*", default=["PHerc0009B", "PHerc0814", "PHerc0306B"])
     ap.add_argument("--backup-dir", type=Path, default=None)
@@ -258,7 +268,8 @@ def main() -> int:
     shards_dir = args.shards_dir or (work / "data" / f"shards_v9_clean_c{args.crop_size}")
     ledger_path = args.ledger or (work / "manifests" / f"training_regions_v9_c{args.crop_size}.json")
     val_manifest_path = args.val_manifest or (ledger_path.parent / f"val_cube_ids_v9_c{args.crop_size}.json")
-    ckpt_dir = work / "checkpoints" / f"{bb_tag}_r9_{args.mode}_c{args.crop_size}"
+    run_name = f"{args.mode}_{args.run_tag}" if args.run_tag else args.mode
+    ckpt_dir = work / "checkpoints" / f"{bb_tag}_r9_{run_name}_c{args.crop_size}"
 
     t0 = time.time()
     if not args.skip_build:
@@ -293,12 +304,15 @@ def main() -> int:
         val_cube_ids = list(vm_raw.get("val_cube_ids", []))
         print(f"Loaded fixed deterministic validation set ({len(val_cube_ids)} cubes) from {val_manifest_path}", flush=True)
 
-    # Resolve domain weights strictly matching domains present in the ledger
+    # Resolve domain weights strictly matching active non-excluded domains present in the ledger
+    excl_set = set(args.exclude_train_scrolls or [])
     ledger_raw = json.loads(ledger_path.read_text(encoding="utf-8"))
     train_doms = {
         str(r.get("domain", ""))
         for r in ledger_raw.get("regions", [])
-        if r.get("split") != "val" and not str(r.get("domain", "")).startswith("val_")
+        if r.get("split") != "val"
+        and not str(r.get("domain", "")).startswith("val_")
+        and str(r.get("scroll_id", "")) not in excl_set
     }
     has_atlas = ("atlas_8.64um" in train_doms) or ("atlas_9.36um" in train_doms)
     base_dw = ROUND9_ATLAS_DOMAIN_WEIGHTS if has_atlas else ROUND9_DOMAIN_WEIGHTS
@@ -308,7 +322,10 @@ def main() -> int:
     l2_doms = [d for d in ("l2_curated", "l2_curated_plus_ink3d") if d in train_doms]
     if len(l2_doms) == 2:
         l2_counts = {
-            d: sum(1 for r in ledger_raw.get("regions", []) if r.get("domain") == d and r.get("split") != "val")
+            d: sum(
+                1 for r in ledger_raw.get("regions", [])
+                if r.get("domain") == d and r.get("split") != "val" and str(r.get("scroll_id", "")) not in excl_set
+            )
             for d in l2_doms
         }
         tot_l2 = max(1, sum(l2_counts.values()))
@@ -323,13 +340,18 @@ def main() -> int:
         if d in train_doms and d in base_dw:
             active_dw[d] = base_dw[d]
 
-    w_ref = compute_source_weight_ref(ledger_path, active_dw)
+    w_ref = compute_source_weight_ref(ledger_path, active_dw, exclude_scrolls=excl_set)
     loss_kwargs = dict(ROUND9_BASE_LOSS_KWARGS)
     loss_kwargs.update(preset.get("loss_overrides", {}))
     loss_kwargs["source_weight_ref"] = w_ref
 
     phys_cfg = CT3DPhysicsAugConfig(enabled=True) if preset["physics_aug"] else None
-    l2sp_lambdas = None if args.no_l2sp else preset.get("l2sp_lambdas")
+    l2sp_lambdas = None if args.no_l2sp else dict(preset.get("l2sp_lambdas") or {})
+    if l2sp_lambdas is not None:
+        if args.l2sp_decoder is not None:
+            l2sp_lambdas["decoder"] = float(args.l2sp_decoder)
+        if args.l2sp_local_stem is not None:
+            l2sp_lambdas["local_stem"] = float(args.l2sp_local_stem)
     anchor_ckpt = args.l2sp_anchor or args.warm_start
 
     print(
@@ -351,6 +373,7 @@ def main() -> int:
         ledger_path=ledger_path,
         val_scrolls=args.val_scrolls,
         val_cube_ids=val_cube_ids,
+        exclude_train_scrolls=args.exclude_train_scrolls,
         arch="dinovol",
         freeze_backbone=True,
         unfreeze_vit_blocks=int(preset["unfreeze_vit_blocks"]),
@@ -390,16 +413,16 @@ def main() -> int:
     )
 
     if args.backup_dir is not None:
-        _safe_copy(best_pt, args.backup_dir / f"round9_{args.mode}_best.pt")
-        _safe_copy(ckpt_dir / "best_sharp.pt", args.backup_dir / f"round9_{args.mode}_sharp.pt")
-        _safe_copy(ckpt_dir / "latest.pt", args.backup_dir / f"round9_{args.mode}_latest.pt")
-        _safe_copy(ckpt_dir / "train_history.json", args.backup_dir / f"round9_{args.mode}_history.json")
-        _safe_copy(ckpt_dir / "train_config_snapshot.json", args.backup_dir / f"round9_{args.mode}_config.json")
+        _safe_copy(best_pt, args.backup_dir / f"round9_{run_name}_best.pt")
+        _safe_copy(ckpt_dir / "best_sharp.pt", args.backup_dir / f"round9_{run_name}_sharp.pt")
+        _safe_copy(ckpt_dir / "latest.pt", args.backup_dir / f"round9_{run_name}_latest.pt")
+        _safe_copy(ckpt_dir / "train_history.json", args.backup_dir / f"round9_{run_name}_history.json")
+        _safe_copy(ckpt_dir / "train_config_snapshot.json", args.backup_dir / f"round9_{run_name}_config.json")
         _safe_copy(ledger_path, args.backup_dir / ledger_path.name)
         _safe_copy(val_manifest_path, args.backup_dir / val_manifest_path.name)
         for ep_ckpt in sorted(ckpt_dir.glob("ema_ep*.pt")):
-            _safe_copy(ep_ckpt, args.backup_dir / f"epoch_emas_{args.mode}" / ep_ckpt.name)
-        print(f"Backed up Round 9 [{args.mode}] checkpoints & epoch EMAs -> {args.backup_dir}", flush=True)
+            _safe_copy(ep_ckpt, args.backup_dir / f"epoch_emas_{run_name}" / ep_ckpt.name)
+        print(f"Backed up Round 9 [{run_name}] checkpoints & epoch EMAs -> {args.backup_dir}", flush=True)
 
     print(f"\n=== Round 9 [{args.mode.upper()}] COMPLETE in {(time.time() - t0) / 3600:.2f} hours ===", flush=True)
     return 0

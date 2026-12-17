@@ -751,6 +751,7 @@ def train_model(
     ledger_path: Path | None = None,
     val_scrolls: list[str] | None = None,
     val_cube_ids: list[str] | None = None,
+    exclude_train_scrolls: list[str] | None = None,
     arch: str = "resunet3d",
     dinovol_ckpt: Path | None = None,
     freeze_backbone: bool = True,
@@ -917,6 +918,14 @@ def train_model(
                 f"Refusing to train — {len(missing_on_disk)} ledger region(s) in {ledger_path} are missing "
                 f"from {shards_dir}: {missing_on_disk[:5]}"
             )
+    if exclude_train_scrolls:
+        excl = set(exclude_train_scrolls)
+        before_n = len(train_shards)
+        train_shards = [
+            p for p in train_shards
+            if str(ledger_meta_by_stem.get(p.stem, {}).get("scroll_id", p.name.split("_")[0])) not in excl
+        ]
+        print(f"Excluded train scrolls {sorted(excl)}: train_shards {before_n} -> {len(train_shards)}", flush=True)
     print(f"Device={device} | train_shards={len(train_shards)} | val_shards={len(val_shards)}", flush=True)
 
     train_ds = ShardCubeDataset(
