@@ -163,41 +163,57 @@ def fuse_dual_reader_faces(
     *,
     high_thr: float = 0.70,
     low_thr: float = 0.20,
-    max_disagreement: float = 0.25,
+    max_disagreement: float = 0.28,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
-    """Select consistent recto face (`forward` vs `reverse`) & build GPT Section 5.5 consensus maps.
+    """Select consistent recto face (`forward` vs `reverse`) & build scale-matched dual-reader consensus.
 
-    De-smooths `scrollprize/ink_9um` via official `(p - 0.25) / 0.5` before pairing with `reader-v4`.
-    Returns `(avg_u8, agree_bool, diff_u8, stats_dict)`.
+    Empirical quantile audit (`diag_r4_calibration.py`) proved BOTH `reader-v4` (ScribblePU) and
+    `scrollprize/ink_9um` (label smoothing 0.5) share a ~0.25 no-ink baseline floor (`p10 ≈ 0.255-0.275`,
+    `p99 ≈ 0.65-0.82`). Therefore:
+    1. Both maps are de-smoothed (`clip((p - 0.25) / 0.50, 0, 1)`) for face selection, true disagreement
+       `|p1_ds - p2_ds|` (eliminating the fake ~0.21 baseline offset!), and consensus gating.
+    2. Output `avg_u8` is stored on the EXACT raw `[0.25..0.75]` scale (`0.5 * (r4_raw + i9_raw)`) matching
+       `PHerc0841`/`PHerc0343P`, so `Ink3DMultiTaskLoss._calibrate_targets(0.25, 0.65)` maps all dual-reader
+       scrolls identically without double-desmoothing!
+    Returns `(avg_raw_u8, agree_bool, diff_ds_u8, stats_dict)`.
     """
     def _to_f(a: np.ndarray) -> np.ndarray:
         return (a.astype(np.float32) / 255.0) if a.dtype == np.uint8 else a.astype(np.float32)
 
-    p1_f = np.clip(_to_f(r4_fwd), 0.0, 1.0)
-    p1_r = np.clip(_to_f(r4_rev), 0.0, 1.0)
-    # Official scrollprize/ink_9um README de-smoothing: label smoothing 0.5 -> floor 0.25, ceil 0.75
-    p2_f = np.clip((_to_f(ink9_fwd_raw) - 0.25) / 0.50, 0.0, 1.0)
-    p2_r = np.clip((_to_f(ink9_rev_raw) - 0.25) / 0.50, 0.0, 1.0)
+    r1_f = np.clip(_to_f(r4_fwd), 0.0, 1.0)
+    r1_r = np.clip(_to_f(r4_rev), 0.0, 1.0)
+    r2_f = np.clip(_to_f(ink9_fwd_raw), 0.0, 1.0)
+    r2_r = np.clip(_to_f(ink9_rev_raw), 0.0, 1.0)
 
-    def _face_score(a: np.ndarray, b: np.ndarray) -> tuple[float, float, float]:
+    p1_f = np.clip((r1_f - 0.25) / 0.50, 0.0, 1.0)
+    p1_r = np.clip((r1_r - 0.25) / 0.50, 0.0, 1.0)
+    p2_f = np.clip((r2_f - 0.25) / 0.50, 0.0, 1.0)
+    p2_r = np.clip((r2_r - 0.25) / 0.50, 0.0, 1.0)
+
+    def _face_score(a: np.ndarray, b: np.ndarray) -> tuple[float, float, float, float]:
         va = a[valid_uv]
         vb = b[valid_uv]
         if va.size < 64:
-            return 0.0, 0.0, 0.0
+            return 0.0, 0.0, 0.0, 0.0
         sa, sb = float(va.std()), float(vb.std())
         corr = float(np.corrcoef(va, vb)[0, 1]) if (sa > 1e-4 and sb > 1e-4) else 0.0
         if not np.isfinite(corr):
             corr = 0.0
         hi_frac = float(((va >= 0.55) & (vb >= 0.55)).mean())
+        p99_max = max(float(np.percentile(va, 99)), float(np.percentile(vb, 99)))
         p98 = 0.5 * (float(np.percentile(va, 98)) + float(np.percentile(vb, 98)))
-        return corr * 0.6 + p98 * 0.4, corr, hi_frac
+        return corr * 0.65 + p98 * 0.35, corr, hi_frac, p99_max
 
-    sc_f, corr_f, hi_f = _face_score(p1_f, p2_f)
-    sc_r, corr_r, hi_r = _face_score(p1_r, p2_r)
+    sc_f, corr_f, hi_f, p99_f = _face_score(p1_f, p2_f)
+    sc_r, corr_r, hi_r, p99_r = _face_score(p1_r, p2_r)
     face = "forward" if sc_f >= sc_r else "reverse"
+    r1, r2 = (r1_f, r2_f) if face == "forward" else (r1_r, r2_r)
     p1, p2 = (p1_f, p2_f) if face == "forward" else (p1_r, p2_r)
+    chosen_corr = corr_f if face == "forward" else corr_r
+    chosen_hi = hi_f if face == "forward" else hi_r
+    chosen_p99_max = p99_f if face == "forward" else p99_r
 
-    avg = 0.5 * (p1 + p2)
+    avg_raw = 0.5 * (r1 + r2)
     diff = np.abs(p1 - p2)
     agree = (
         valid_uv
@@ -207,10 +223,13 @@ def fuse_dual_reader_faces(
             | (diff <= max_disagreement)
         )
     )
-    avg_u8 = np.rint(np.clip(avg, 0.0, 1.0) * 255.0).astype(np.uint8)
+    avg_u8 = np.rint(np.clip(avg_raw, 0.0, 1.0) * 255.0).astype(np.uint8)
     diff_u8 = np.rint(np.clip(diff, 0.0, 1.0) * 255.0).astype(np.uint8)
     stats = {
         "chosen_face": face,
+        "chosen_corr": round(chosen_corr, 4),
+        "chosen_hi_ink": round(chosen_hi, 4),
+        "chosen_p99_max": round(chosen_p99_max, 4),
         "corr_fwd": round(corr_f, 4),
         "corr_rev": round(corr_r, 4),
         "high_ink_frac_fwd": round(hi_f, 4),
@@ -383,14 +402,32 @@ def build_atlas_shards(
                 print(f"  [warn] {sid} | {patch_id} failed during render/read: {exc}", flush=True)
                 continue
 
+            # Smart ink-aware quality gate & cube budget:
+            # 1. Skip contradictory false-positive patches (readers fire strongly >=0.50 in opposite spots, corr<0.12)
+            # 2. Extract full `cubes_per_patch` on ink-bearing patches (corr>=0.18 or hi_ink>=0.005)
+            # 3. Extract 1 cube on clean blank papyrus negative controls (corr<0.18 and low p99)
+            patch_cube_budget = int(cubes_per_patch)
+            if not surface_only:
+                c_corr = float(reader_stats.get("chosen_corr", 0.0))
+                c_hi = float(reader_stats.get("chosen_hi_ink", 0.0))
+                c_p99 = float(reader_stats.get("chosen_p99_max", 0.0))
+                if c_corr < 0.12 and c_p99 >= 0.50 and c_hi < 0.003:
+                    print(
+                        f"  [skip-contradict] {sid} | {patch_id}: corr={c_corr:+.3f}, p99_max={c_p99:.2f}, hi={c_hi:.4f}",
+                        flush=True,
+                    )
+                    continue
+                if c_corr < 0.18 and c_hi < 0.005:
+                    patch_cube_budget = 1
+
             origins = choose_candidate_origins_from_surface(
                 surf.x, surf.y, surf.z, surf.valid,
                 vol_shape_zyx=vol_shape, crop_size=crop_size,
-                max_cubes=max(cubes_per_patch * 4, 16), rng=rng, min_center_dist_frac=0.50,
+                max_cubes=max(patch_cube_budget * 4, 16), rng=rng, min_center_dist_frac=0.50,
             )
             saved_p = 0
             for z0, y0, x0 in origins:
-                if saved_p >= cubes_per_patch:
+                if saved_p >= patch_cube_budget:
                     break
                 cid = f"{sid}_{vid}_{patch_id}_z{z0}_y{y0}_x{x0}_c{crop_size}"
                 if cid in seen_cids:

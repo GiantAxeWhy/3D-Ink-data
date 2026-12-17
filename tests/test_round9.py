@@ -496,18 +496,20 @@ def test_stage3_atlas_catalog_compliance_renderer_and_dual_reader_fusion() -> No
     assert bool(ok_uv.all())
     assert int(sv[16, 8, 8]) >= 195 and int(sv[0, 8, 8]) == 0
 
-    # 3. Dual-reader recto-face selection & scrollprize/ink_9um (p - 0.25) / 0.5 de-smoothing
+    # 3. Dual-reader recto-face selection & scale-matched [0.25..0.75] baseline calibration
     valid_uv = np.ones((32, 32), dtype=bool)
     stroke = np.zeros((32, 32), dtype=np.float32)
     stroke[8:24, 12:20] = 1.0
-    # True letters on REVERSE face; forward face is low noise
-    r4_fwd = np.full((32, 32), 25, dtype=np.uint8)
-    ink9_fwd = np.full((32, 32), 64, dtype=np.uint8)  # 0.25 -> 0.0 after de-smoothing!
-    r4_rev = np.rint(20 + 210 * stroke).astype(np.uint8)
-    ink9_rev = np.rint((0.25 + 0.50 * stroke) * 255.0).astype(np.uint8)  # exact label-smoothing=0.5!
+    # True letters on REVERSE face; forward face is baseline ~0.26 noise for both readers
+    r4_fwd = np.full((32, 32), 66, dtype=np.uint8)
+    ink9_fwd = np.full((32, 32), 68, dtype=np.uint8)
+    r4_rev = np.rint((0.26 + 0.52 * stroke) * 255.0).astype(np.uint8)
+    ink9_rev = np.rint((0.26 + 0.48 * stroke) * 255.0).astype(np.uint8)
     avg_u8, agree, diff_u8, st = sh_mod.fuse_dual_reader_faces(r4_fwd, r4_rev, ink9_fwd, ink9_rev, valid_uv)
     assert st["chosen_face"] == "reverse"
     assert st["corr_rev"] > 0.95
-    assert float(avg_u8[16, 16]) > 220 and float(avg_u8[2, 2]) < 30
+    assert st["mean_disagreement"] < 0.05
+    # Output stays on raw [0.25..0.75] scale matching PHerc0841 for Ink3DMultiTaskLoss._calibrate_targets(0.25, 0.65)
+    assert 180.0 < float(avg_u8[16, 16]) < 210.0 and 60.0 < float(avg_u8[2, 2]) < 75.0
     assert bool(agree[16, 16]) and bool(agree[2, 2])
 
