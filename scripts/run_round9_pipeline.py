@@ -43,6 +43,18 @@ ROUND9_DOMAIN_WEIGHTS: dict[str, float] = {
     "native_7.91um_teacher": 0.12,
 }
 
+# Post-ATLAS domain quotas matching GPT Section 5.3 (70% diverse native across 10+ scroll families!)
+ROUND9_ATLAS_DOMAIN_WEIGHTS: dict[str, float] = {
+    "l2_curated": 0.30,
+    "l2_curated_plus_ink3d": 0.30,
+    "native_9.36um_curated": 0.12,
+    "native_8.64um_consensus": 0.12,
+    "native_9.36um_consensus": 0.12,
+    "atlas_8.64um": 0.16,
+    "atlas_9.36um": 0.12,
+    "native_7.91um_teacher": 0.06,
+}
+
 # Expected planned source_weight per domain (used to compute exact fixed `source_weight_ref`!)
 DOMAIN_DEFAULT_SOURCE_WEIGHT: dict[str, float] = {
     "l2_curated": 0.90,
@@ -50,6 +62,8 @@ DOMAIN_DEFAULT_SOURCE_WEIGHT: dict[str, float] = {
     "native_9.36um_curated": 1.00,
     "native_8.64um_consensus": 0.80,
     "native_9.36um_consensus": 0.80,
+    "atlas_8.64um": 0.60,
+    "atlas_9.36um": 0.60,
     "native_7.91um_teacher": 0.50,
 }
 
@@ -101,6 +115,20 @@ MODE_PRESETS: dict[str, dict[str, Any]] = {
     },
     "9b_physics": {
         "epochs": 5,
+        "lr": 1.5e-5,
+        "ema_decay": 0.992,
+        "unfreeze_vit_blocks": 0,
+        "unfreeze_cnn_stages": 0,
+        "unfreeze_norm": False,
+        "unfreeze_dense_head": False,
+        "backbone_lr_mult": 0.05,
+        "physics_aug": True,
+        "return_diagnostics": False,
+        "l2sp_lambdas": {"decoder": 0.30, "local_stem": 0.50},
+        "loss_overrides": {},
+    },
+    "9c_atlas": {
+        "epochs": 4,
         "lr": 1.5e-5,
         "ema_decay": 0.992,
         "unfreeze_vit_blocks": 0,
@@ -181,7 +209,7 @@ def _safe_copy(src: Path, dst: Path) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Round 9 Root-Cause Generalist Training Pipeline")
     ap.add_argument("--work-dir", type=Path, default=Path("."))
-    ap.add_argument("--mode", choices=("9a_frozen", "9b_physics", "9d_vit1", "9e_640k"), default="9b_physics")
+    ap.add_argument("--mode", choices=("9a_frozen", "9b_physics", "9c_atlas", "9d_vit1", "9e_640k"), default="9b_physics")
     ap.add_argument("--warm-start", type=Path, required=True, help="EMA checkpoint to warm-start from (R6 EMA)")
     ap.add_argument("--l2sp-anchor", type=Path, default=None, help="Fixed anchor checkpoint for L2-SP (defaults to --warm-start)")
     ap.add_argument("--crop-size", type=int, default=192)
@@ -272,23 +300,28 @@ def main() -> int:
         for r in ledger_raw.get("regions", [])
         if r.get("split") != "val" and not str(r.get("domain", "")).startswith("val_")
     }
+    has_atlas = ("atlas_8.64um" in train_doms) or ("atlas_9.36um" in train_doms)
+    base_dw = ROUND9_ATLAS_DOMAIN_WEIGHTS if has_atlas else ROUND9_DOMAIN_WEIGHTS
+    l2_target = float(base_dw["l2_curated"])
     active_dw: dict[str, float] = {}
-    # Split L2 42% evenly across l2_curated & l2_curated_plus_ink3d if both exist
+    # Split L2 target proportionally across l2_curated & l2_curated_plus_ink3d if both exist
     l2_doms = [d for d in ("l2_curated", "l2_curated_plus_ink3d") if d in train_doms]
     if len(l2_doms) == 2:
-        # Proportionally weight by cube counts so combined L2 total = 0.42!
         l2_counts = {
             d: sum(1 for r in ledger_raw.get("regions", []) if r.get("domain") == d and r.get("split") != "val")
             for d in l2_doms
         }
         tot_l2 = max(1, sum(l2_counts.values()))
         for d in l2_doms:
-            active_dw[d] = round(0.42 * l2_counts[d] / float(tot_l2), 4)
+            active_dw[d] = round(l2_target * l2_counts[d] / float(tot_l2), 4)
     elif len(l2_doms) == 1:
-        active_dw[l2_doms[0]] = 0.42
-    for d in ("native_9.36um_curated", "native_8.64um_consensus", "native_9.36um_consensus", "native_7.91um_teacher"):
-        if d in train_doms:
-            active_dw[d] = ROUND9_DOMAIN_WEIGHTS[d]
+        active_dw[l2_doms[0]] = l2_target
+    for d in (
+        "native_9.36um_curated", "native_8.64um_consensus", "native_9.36um_consensus",
+        "atlas_8.64um", "atlas_9.36um", "native_7.91um_teacher",
+    ):
+        if d in train_doms and d in base_dw:
+            active_dw[d] = base_dw[d]
 
     w_ref = compute_source_weight_ref(ledger_path, active_dw)
     loss_kwargs = dict(ROUND9_BASE_LOSS_KWARGS)

@@ -458,3 +458,56 @@ def test_p0_decoder_aux_loss_breaks_branch_unidentifiability() -> None:
     assert m["decoder_aux"] > 0.0 and m["decoder_blank"] > 0.0
     assert dec.grad is not None and float(dec.grad.abs().sum().item()) > 0.0
     assert sh.grad is None or float(sh.grad.abs().sum().item()) == 0.0
+
+
+def test_stage3_atlas_catalog_compliance_renderer_and_dual_reader_fusion() -> None:
+    """Verify Stage 3 ATLAS-15k (fabd0c5) GP rejection, surface rendering & recto-face fusion."""
+    cat_mod = _load_script_module("build_atlas_catalog")
+    sh_mod = _load_script_module("build_atlas_shards")
+
+    # 1. Fail-closed GP exclusion, 3DINK_PRIZE_ALLOWED check & PHerc0483 blind holdout
+    fake_rows = [
+        {"id": "gp1", "scroll": "PHerc0125", "scan": "", "voxel_um": 9.362, "size_vx": [400, 400], "centre_xyz": [500, 500, 500], "box_min_xyz": [300, 300, 300], "box_max_xyz": [700, 700, 700], "area_cm2": 0.5, "3DINK_PRIZE_ALLOWED": True},
+        {"id": "disallowed", "scroll": "PHerc0175A", "scan": "", "voxel_um": 8.64, "size_vx": [400, 400], "centre_xyz": [500, 500, 500], "box_min_xyz": [300, 300, 300], "box_max_xyz": [700, 700, 700], "area_cm2": 0.5, "3DINK_PRIZE_ALLOWED": False},
+        {"id": "val_dup", "scroll": "PHerc0306B", "scan": "", "voxel_um": 8.64, "size_vx": [400, 400], "centre_xyz": [500, 500, 500], "box_min_xyz": [300, 300, 300], "box_max_xyz": [700, 700, 700], "area_cm2": 0.5, "3DINK_PRIZE_ALLOWED": True},
+        {"id": "ok_0175", "scroll": "PHerc0175A", "scan": "", "voxel_um": 8.64, "size_vx": [400, 400], "centre_xyz": [500, 500, 500], "box_min_xyz": [300, 300, 300], "box_max_xyz": [700, 700, 700], "area_cm2": 0.5, "3DINK_PRIZE_ALLOWED": True},
+        {"id": "ok_0483", "scroll": "PHerc0483A", "scan": "", "voxel_um": 8.64, "size_vx": [400, 400], "centre_xyz": [500, 500, 500], "box_min_xyz": [300, 300, 300], "box_max_xyz": [700, 700, 700], "area_cm2": 0.5, "3DINK_PRIZE_ALLOWED": True},
+        {"id": "ok_0846", "scroll": "PHerc0846A", "scan": "", "voxel_um": 9.362, "size_vx": [400, 400], "centre_xyz": [500, 500, 500], "box_min_xyz": [300, 300, 300], "box_max_xyz": [700, 700, 700], "area_cm2": 0.5, "3DINK_PRIZE_ALLOWED": True},
+    ]
+    cat = cat_mod.filter_and_select_atlas_patches(fake_rows, include_0483_in_train=False)
+    assert cat["rejected_counts"]["gp_scroll"] == 1
+    assert cat["rejected_counts"]["not_allowed_flag"] == 1
+    assert cat["rejected_counts"]["existing_train_val"] == 1
+    assert cat["total_selected_patches"] == 3
+    by_id = {p["patch_id"]: p for p in cat["patches"]}
+    assert by_id["ok_0175"]["split"] == "train" and by_id["ok_0175"]["surface_m7_url"] is not None
+    assert by_id["ok_0846"]["split"] == "train" and by_id["ok_0846"]["domain"] == "atlas_9.36um"
+    assert by_id["ok_0483"]["split"] == "val" and by_id["ok_0483"]["domain"] == "val_atlas_8.64um_blind"
+
+    # 2. ATLAS 2-voxel grid -> TifXYZSurface & 33-slice surface-volume renderer
+    gy, gx = np.meshgrid(np.arange(9, dtype=np.float32), np.arange(9, dtype=np.float32), indexing="ij")
+    row = {"id": "synth", "x": 8.0 + 2.0 * gx, "y": 8.0 + 2.0 * gy, "z": np.full_like(gx, 20.0)}
+    surf, cov = sh_mod.atlas_row_to_surface(row)
+    assert cov == 1.0 and surf.scale_y == 0.5 and surf.scale_x == 0.5
+    ct_vol = np.zeros((42, 40, 40), dtype=np.uint8)
+    ct_vol[20, :, :] = 200  # bright recto sheet at z=20
+    sv, ok_uv, _ = sh_mod.render_surface_volume_33(ct_vol, surf, half_depth=16, upsample=2)
+    assert sv.shape == (33, 16, 16)
+    assert bool(ok_uv.all())
+    assert int(sv[16, 8, 8]) >= 195 and int(sv[0, 8, 8]) == 0
+
+    # 3. Dual-reader recto-face selection & scrollprize/ink_9um (p - 0.25) / 0.5 de-smoothing
+    valid_uv = np.ones((32, 32), dtype=bool)
+    stroke = np.zeros((32, 32), dtype=np.float32)
+    stroke[8:24, 12:20] = 1.0
+    # True letters on REVERSE face; forward face is low noise
+    r4_fwd = np.full((32, 32), 25, dtype=np.uint8)
+    ink9_fwd = np.full((32, 32), 64, dtype=np.uint8)  # 0.25 -> 0.0 after de-smoothing!
+    r4_rev = np.rint(20 + 210 * stroke).astype(np.uint8)
+    ink9_rev = np.rint((0.25 + 0.50 * stroke) * 255.0).astype(np.uint8)  # exact label-smoothing=0.5!
+    avg_u8, agree, diff_u8, st = sh_mod.fuse_dual_reader_faces(r4_fwd, r4_rev, ink9_fwd, ink9_rev, valid_uv)
+    assert st["chosen_face"] == "reverse"
+    assert st["corr_rev"] > 0.95
+    assert float(avg_u8[16, 16]) > 220 and float(avg_u8[2, 2]) < 30
+    assert bool(agree[16, 16]) and bool(agree[2, 2])
+
