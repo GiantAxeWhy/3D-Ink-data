@@ -235,6 +235,7 @@ def main() -> int:
     ap.add_argument("--no-l2sp", action="store_true")
     ap.add_argument("--l2sp-decoder", type=float, default=None, help="Override L2-SP lambda for decoder group")
     ap.add_argument("--l2sp-local-stem", type=float, default=None, help="Override L2-SP lambda for local_stem group")
+    ap.add_argument("--uv-weight-scale", type=float, default=1.0, help="Multiplier on UV BCE/rank/depth loss weights (0.0 disables UV losses)")
     ap.add_argument("--exclude-train-scrolls", nargs="*", default=None, help="Optional train scroll IDs to exclude (e.g. PHerc0343P)")
     ap.add_argument("--run-tag", type=str, default=None, help="Optional suffix for isolated checkpoint/backup naming")
     ap.add_argument("--seed", type=int, default=901)
@@ -344,6 +345,10 @@ def main() -> int:
     loss_kwargs = dict(ROUND9_BASE_LOSS_KWARGS)
     loss_kwargs.update(preset.get("loss_overrides", {}))
     loss_kwargs["source_weight_ref"] = w_ref
+    uv_scale = float(args.uv_weight_scale)
+    if uv_scale != 1.0:
+        for k in ("uv_proj_bce_weight", "uv_local_rank_weight", "uv_depth_margin_weight"):
+            loss_kwargs[k] = float(loss_kwargs[k]) * uv_scale
 
     phys_cfg = CT3DPhysicsAugConfig(enabled=True) if preset["physics_aug"] else None
     l2sp_lambdas = None if args.no_l2sp else dict(preset.get("l2sp_lambdas") or {})

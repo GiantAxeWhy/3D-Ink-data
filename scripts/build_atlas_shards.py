@@ -238,7 +238,7 @@ def run_koine_reader(sv_zarr: Path, ckpt: Path, out_tif: Path, *, stride: int | 
         "python", "-m", "koine_machines.inference.infer",
         str(sv_zarr), str(ckpt), str(out_tif),
         "--overlap", "0.5", "--blend-mode", "hann", "--direction", "both",
-        "--num-workers", "2",
+        "--num-workers", "0", "--batch-size", "4", "--no-compile",
     ]
     if stride is not None:
         cmd.extend(["--stride", str(stride)])
@@ -260,6 +260,7 @@ def build_atlas_shards(
     crop_size: int = 192,
     cubes_per_patch: int = 4,
     max_patches: int | None = None,
+    split_filter: str = "all",
     source_weight: float = 0.60,
     seed: int = 903,
 ) -> list[dict[str, Any]]:
@@ -269,6 +270,8 @@ def build_atlas_shards(
 
     cat = json.loads(catalog_path.read_text(encoding="utf-8"))
     patches = list(cat["patches"])
+    if split_filter in ("train", "val"):
+        patches = [p for p in patches if str(p.get("split", "")) == split_filter]
     if max_patches is not None:
         patches = patches[: int(max_patches)]
 
@@ -349,29 +352,36 @@ def build_atlas_shards(
                 m7_arr = m7_cache[m7_url]
 
             # Render 33-slice surface volume & run dual readers (unless --surface-only)
-            sv, valid_uv, mapping = render_surface_volume_33(ct_arr, surf, half_depth=16, upsample=2)
-            reader_stats: dict[str, Any] = {}
-            if surface_only:
-                ink_2d = np.zeros(valid_uv.shape, dtype=np.uint8)
-                sup_2d = np.zeros(valid_uv.shape, dtype=bool)
-                dis_2d = np.zeros(valid_uv.shape, dtype=np.uint8)
-            else:
-                assert reader_v4_ckpt is not None and ink9um_ckpt is not None
-                with tempfile.TemporaryDirectory() as td:
-                    td_p = Path(td)
-                    sv_path = td_p / "sv.zarr"
-                    root = zarr.open_group(str(sv_path), mode="w")
-                    arr = root.create_array("0", shape=sv.shape, chunks=(33, 256, 256), dtype="uint8", overwrite=True) if hasattr(root, "create_array") else root.create_dataset("0", shape=sv.shape, chunks=(33, 256, 256), dtype="uint8")
-                    arr[:] = sv
-                    r4_f_p, r4_r_p = run_koine_reader(sv_path, reader_v4_ckpt, td_p / "r4.tif")
-                    i9_f_p, i9_r_p = run_koine_reader(sv_path, ink9um_ckpt, td_p / "i9.tif")
-                    ink_2d, sup_2d, dis_2d, reader_stats = fuse_dual_reader_faces(
-                        tifffile.imread(r4_f_p),
-                        tifffile.imread(r4_r_p),
-                        tifffile.imread(i9_f_p),
-                        tifffile.imread(i9_r_p),
-                        valid_uv,
-                    )
+            try:
+                sv, valid_uv, mapping = render_surface_volume_33(ct_arr, surf, half_depth=16, upsample=2)
+                if sv.shape[1] < 32 or sv.shape[2] < 32 or not np.any(valid_uv):
+                    print(f"  [skip] {patch_id}: degenerate rendered UV shape {sv.shape}", flush=True)
+                    continue
+                reader_stats: dict[str, Any] = {}
+                if surface_only:
+                    ink_2d = np.zeros(valid_uv.shape, dtype=np.uint8)
+                    sup_2d = np.zeros(valid_uv.shape, dtype=bool)
+                    dis_2d = np.zeros(valid_uv.shape, dtype=np.uint8)
+                else:
+                    assert reader_v4_ckpt is not None and ink9um_ckpt is not None
+                    with tempfile.TemporaryDirectory() as td:
+                        td_p = Path(td)
+                        sv_path = td_p / "sv.zarr"
+                        root = zarr.open_group(str(sv_path), mode="w")
+                        arr = root.create_array("0", shape=sv.shape, chunks=(33, 256, 256), dtype="uint8", overwrite=True) if hasattr(root, "create_array") else root.create_dataset("0", shape=sv.shape, chunks=(33, 256, 256), dtype="uint8")
+                        arr[:] = sv
+                        r4_f_p, r4_r_p = run_koine_reader(sv_path, reader_v4_ckpt, td_p / "r4.tif")
+                        i9_f_p, i9_r_p = run_koine_reader(sv_path, ink9um_ckpt, td_p / "i9.tif")
+                        ink_2d, sup_2d, dis_2d, reader_stats = fuse_dual_reader_faces(
+                            tifffile.imread(r4_f_p),
+                            tifffile.imread(r4_r_p),
+                            tifffile.imread(i9_f_p),
+                            tifffile.imread(i9_r_p),
+                            valid_uv,
+                        )
+            except Exception as exc:
+                print(f"  [warn] {sid} | {patch_id} failed during render/read: {exc}", flush=True)
+                continue
 
             origins = choose_candidate_origins_from_surface(
                 surf.x, surf.y, surf.z, surf.valid,
@@ -497,6 +507,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--crop-size", type=int, default=192)
     ap.add_argument("--cubes-per-patch", type=int, default=4)
     ap.add_argument("--max-patches", type=int, default=None)
+    ap.add_argument("--split", choices=("all", "train", "val"), default="all")
     ap.add_argument("--source-weight", type=float, default=0.60)
     ap.add_argument("--seed", type=int, default=903)
     args = ap.parse_args(argv)
@@ -511,6 +522,7 @@ def main(argv: list[str] | None = None) -> int:
         crop_size=args.crop_size,
         cubes_per_patch=args.cubes_per_patch,
         max_patches=args.max_patches,
+        split_filter=args.split,
         source_weight=args.source_weight,
         seed=args.seed,
     )
