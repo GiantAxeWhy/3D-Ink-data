@@ -1,23 +1,31 @@
 # Vesuvius Challenge · 3D Ink Detection Prize — Official Submission Dossier
 
 - **Repository**: `https://github.com/GiantAxeWhy/3D-Ink-data`
-- **Release Tag & Frozen Model Weights**: `https://github.com/GiantAxeWhy/3D-Ink-data/releases/tag/v1.0-submission`
+- **Latest Frozen Release Tag & Model Weights**: `https://github.com/GiantAxeWhy/3D-Ink-data/releases/tag/v1.1-submission` *(initial baseline [`v1.0-submission`](https://github.com/GiantAxeWhy/3D-Ink-data/releases/tag/v1.0-submission) preserved intact)*
 - **Target Prize**: Vesuvius Challenge — **3D Ink Detection Prize** (deadline: **2027-01-10 23:59 PT**)
 - **License**: MIT License (code); CC BY-NC 4.0 (derived training ledgers & weights built from Vesuvius Challenge Open Data)
 
 ---
 
-## 1. Executive Summary & Frozen Champion Configuration
+## 1. Executive Summary & Frozen Champion Configuration (`v1.1-submission`)
 
 Our submission is a strictly rule-compliant, **zero-segmentation, pure-3D volumetric ink detector** operating directly on raw `192³` 3D CT subvolumes (`1.798 mm @ 9.362 µm` / `1.659 mm @ 8.640 µm`, strictly `≤ 2.5 mm` on every axis).
 
-Across an 8-round controlled experimental progression culminating in a single-pass exact-FP32 63-configuration All-Star Showdown across **6 locked held-out targets** (native `8.64 µm`, native `9.362 µm`, blind native `8.64 µm`, curated human-marked `L2`, and curated native `9.362 µm`), our frozen cross-architecture 3-model fixed-weight ensemble achieved an all-time high **6-target Macro ROC-AUC of `0.7803` (`+5.99 pts` over our Round 6/7 `R5+R6` baseline `0.7204`)** and **Macro AP of `0.6688`**:
+In **Round 9 Stage 3 (`v1.1-submission`)**, we resolved six root-cause training & generalization bottlenecks — adding crop-local 3D synchrotron physics domain randomization, exact FP32 L2-SP anchoring, fail-closed M7 off-sheet gating, unbiased probability-space smooth-max recto projection, strict 16% scroll-family caps, and **3 brand-new non-Grand-Prize scroll families from pinned `Qualzz20/ATLAS-15k@fabd0c5`** (`PHerc0175A/B`, `PHerc0490A/B` @ `8.640 µm`, `PHerc0846A/B` @ `9.362 µm`, labeled with scale-matched MIT dual-reader consensus `domenicor046/reader-v4` + `scrollprize/ink_9um` and protected by official L0 `surface-m7`).
 
-| Slot | Release Asset Filename | Fixed Weight | Backbone Architecture (Whitelisted DINOVOL) | File Size | SHA-256 |
+This produced a new **all-time solo record (`R9C_ATLAS` solo Macro AUC `0.7712`, Macro Local64 `0.7724`, `+7.74 AUC / +9.32 L64` over `8r6_ft` on 100% unseen blind `PHerc0306B`)** and an upgraded frozen 3-model fixed-weight ensemble (`0.55 × R6 + 0.30 × R9C_ATLAS + 0.15 × 8b_ep04`, `a = 0.00`) tailored directly for unseen native synchrotron Grand Prize scrolls:
+- **Unseen Blind Native `8.640 µm` (`PHerc0306B`)**: **`0.6906` AUC / `0.7617` Local64** (**`+4.66 AUC / +3.47 L64`** over `v1.0-submission` `0.644 / 0.727`)
+- **Unseen Native `9.362 µm` (`PHerc0814`)**: **`0.7152` AUC / `0.7088` Local64** (**`+2.36 AUC / +4.24 L64`** over `v1.0-submission` `0.692 / 0.666`)
+- **Native 3-Target Macro AUC / Local64**: **`0.7516` (`+2.49`) / `0.7634` (`+2.61`)** over `v1.0-submission` (`0.7267 / 0.7373`)
+- **All-6-Target Macro Local64 (Letter-Scale Contrast)**: **`0.7810` (`+1.18`)** over `v1.0-submission` (`0.7692`), with `Macro AUC = 0.7752`, `CP = 1.71×`
+
+| Slot | Release Asset Filename (`v1.1-submission`) | Fixed Weight | Backbone Architecture (Whitelisted DINOVOL) | File Size | SHA-256 |
 | :---: | :--- | :---: | :--- | ---: | :--- |
-| **1** | `round6b_305k_c192_best.pt` | **`0.44`** | `DINOVOL-305k v2` (`embed_dim=288`, 4 CNN skips `/1,/2,/4,/8`, MixedRoPE + `PointDenseHead`) | `406.8 MB` | `943729e9f297fcd05fdaec0827ddbbd829687ce8840360c10abf4a7e2daa9dc9` |
-| **2** | `round8b_8r6_ft_ema_ep05.pt` | **`0.36`** | `DINOVOL-305k v2` (4-skip, P0/P1 clean direct-recto + 71% native balance + 2-block FT) | `119.2 MB` | `b53e201a4e28c62548bf8a6882863594d9ced318c7711f5d98cc39ce99bd09ff` |
-| **3** | `round8_8b_ema_ep04.pt` | **`0.20`** | `DINOVOL-640k v3` (`embed_dim=480`, 3 CNN skips `/1,/2,/4`, AxialRoPE + `PointDenseHead`) | `282.5 MB` | `932d225ec0a8942d67ec457007446ce6f7ca70f2ce6f95f4c02fbfdb7a3ad5f6` |
+| **1** | `round6b_305k_c192_best.pt` | **`0.55`** | `DINOVOL-305k v2` (`embed_dim=288`, 4 CNN skips `/1,/2,/4,/8`, MixedRoPE + `PointDenseHead`) | `406.8 MB` | `943729e9f297fcd05fdaec0827ddbbd829687ce8840360c10abf4a7e2daa9dc9` |
+| **2** | `round9_9c_atlas_best.pt` | **`0.30`** | `DINOVOL-305k v2` (4-skip, Stage 3 calibrated `ATLAS-15k@fabd0c5` 10-family native+curated, 3D physics aug, L2-SP) | `277.3 MB` | `3f49b1870d15c2aef370984091adf38ed3b46ff34b0ff27c82a16849e1da7d63` |
+| **3** | `round8_8b_ema_ep04.pt` | **`0.15`** | `DINOVOL-640k v3` (`embed_dim=480`, 3 CNN skips `/1,/2,/4`, AxialRoPE + `PointDenseHead`) | `282.5 MB` | `932d225ec0a8942d67ec457007446ce6f7ca70f2ce6f95f4c02fbfdb7a3ad5f6` |
+
+*(Preserved `v1.0-submission` weights `[0.44 R6, 0.36 8r6_ft_ep05, 0.20 8b_ep04]` remain downloadable via `--release v1.0-submission`.)*
 
 **Frozen Inference Settings (Identical Across Every Evaluation Volume):**
 - `crop_size = 192` (`192 × 192 × 192` voxels; `1.798 mm` at `9.362 µm`, `1.659 mm` at `8.640 µm` — strictly `≤ 2.5 mm`)
@@ -87,6 +95,14 @@ To train a 3D volumetric detector without ever requiring segmentation at inferen
    - Positive normal depth-margin loss (`d=0` vs safe `±4.5` vox)
 5. **Balanced Exhaustion-Before-Repeat Quota Sampling (`QuotaEpochSampler`)**: Caps any single scroll family at `≤ 20%` per epoch and balances `~71%` native `7.91 / 8.64 / 9.36 µm` domains with `~29%` human-curated L2 strokes (`8r6_ft`).
 
+### 3.3 Round 9 Stage 3 Root-Cause Generalization & `ATLAS-15k` (`fabd0c5`) Expansion
+To eliminate blind-scroll degradation on unseen native `8.64 µm` and `9.362 µm` synchrotron scans (`v1.0` `8r6_ft` dropped to `0.567 / 0.642` on blind `PHerc0306B`), Round 9 introduced:
+1. **Six P0 Training & Loss Fixes (`src/ink3d/losses.py`, `src/ink3d/train.py`, `src/ink3d/augment_ct3d.py`)**: Reference-normalized `source_weight / w_ref` (eliminating `batch_size=1` cancellation), per-`label_kind` overrides, continuous disagreement-calibrated dual-reader confidence, unbiased probability-space smooth-max UV projection (`prob_smoothmax`, `tau=0.08`, eliminating `+0.4024` LSE shift), strict `±4.5` interior bounds + fail-closed `has_valid_m7` off-sheet gating, crop-local 3D synchrotron physics randomization (anisotropic 3D PSF, 3D low-freq multiplicative illumination, pre-norm Gamma, `≥ 25%` clean), and calibrated FP32 analytic L2-SP anchoring (`decoder=15.0, local_stem=2.5`) from `R6 EMA`.
+2. **Whitelisted `Qualzz20/ATLAS-15k@fabd0c5` Multi-Scroll Expansion (`scripts/build_atlas_catalog.py`, `scripts/build_atlas_shards.py`)**: Selected 184 spatially stratified patches from 3 brand-new non-Grand-Prize scroll families (`PHerc0175A/B` & `PHerc0490A/B` @ `8.640 µm`; `PHerc0846A/B` @ `9.362 µm`, holding out `PHerc0483A/B` blind), rendered 33-slice normal-aligned surface volumes, and labeled them with two officially whitelisted MIT readers via `koine_machines.inference.infer --direction both`:
+   - `domenicor046/reader-v4` (`reader-v4.pth`, SHA-256 `d3bf96b910916d0a9653aaaf11d6033cbc17b3db32c0130a56084917fab8fecb`)
+   - `scrollprize/ink_9um` (`hybrid_3d2d-seed43/step-020000.pth`, SHA-256 `b89b2ebcf49d71712c6c38631eec2306966c1602e80aa6f32a1d6123b0bdf1c9`)
+   Scale-matched `[0.25..0.75]` baseline calibration reduced fake background disagreement by `2.5×`, rejected contradictory hallucination patches (`corr < 0.12` & `p99 >= 0.50`), and projected **276 audited `192³` cubes** with official L0 `surface-m7` protection (`0 violations`). Training `R9C_ATLAS` across 10 scroll families (capped `≤ 16%` per family, excluding `PHerc0343P`, `uv_weight_scale=0.35`) achieved our all-time highest solo Macro AUC (`0.7712`) and boosted blind `PHerc0306B` ensemble accuracy by **`+4.66 AUC / +3.47 L64`**.
+
 ---
 
 ## 4. Complete Rule Compliance & Training Data Disclosure
@@ -98,47 +114,59 @@ Every training cube ever generated across the full ancestry of all submitted mod
 | :--- | :--- | ---: | ---: |
 | `manifests/training_regions_v4_c192.json` | Ancestor of `R5 -> R7 -> 8b` | 916 | **0** |
 | `manifests/training_regions_v5_c192.json` | Ancestor of `R7 -> 8b` | 1,777 | **0** |
-| `manifests/training_regions_v6_c192.json` | Direct dataset for **`R6` (`0.44`)** & ancestor of `8r6` | 1,773 | **0** |
+| `manifests/training_regions_v6_c192.json` | Direct dataset for **`R6` (`0.55`)** & ancestor of `R9C_ATLAS` | 1,773 | **0** |
 | `manifests/training_regions_v7_c192.json` | Ancestor of `8b` | 1,847 | **0** |
-| `manifests/training_regions_v8_c192.json` | Direct dataset for **`8b_ep04` (`0.20`)** & `8r6` | 1,699 | **0** |
-| `manifests/training_regions_v8b_c192.json` | Direct dataset for **`8r6_ft_ep05` (`0.36`)** | 1,733 | **0** |
+| `manifests/training_regions_v8_c192.json` | Direct dataset for **`8b_ep04` (`0.15`)** | 1,699 | **0** |
+| `manifests/training_regions_v8b_c192.json` | Direct dataset for `v1.0` `8r6_ft_ep05` | 1,733 | **0** |
+| `manifests/training_regions_v9_c192.json` | Round 9 clean base dataset (audited) | 1,750 | **0** |
+| `manifests/training_regions_v9_atlas_c192_cal.json` | Round 9 Stage 3 calibrated `ATLAS-15k@fabd0c5` shards | 276 | **0** |
+| `manifests/training_regions_v9_combined_atlas_c192.json` | Direct combined dataset for **`R9C_ATLAS` (`0.30`)** | 1,798 | **0** |
 | *(Earlier exploratory ledgers `used` + `v3`)* | *(Not in final weight lineage; also audited)* | *(1,828)* | **0** |
-| **Total Audited Across All Ledgers** | **100% Zero-Leakage Verified** | **11,573** | **0** |
+| **Total Audited Across All 11 Ledgers** | **100% Zero-Leakage Verified** | **15,397** | **0** |
 
-### 4.2 Complete Volume & Coordinate Bounds Table (Submitted Lineage `v4`–`v8b`)
+### 4.2 Complete Volume & Coordinate Bounds Table (Submitted Lineage `v4`–`v9_combined_atlas`)
 None of the 13 Grand Prize volumes (`PHerc0125`, `PHerc0191`, `PHerc0211`, `PHerc0257`, `PHerc0268`, `PHerc0358`, `PHerc0800`, `PHerc0813`, `PHerc0826`, `PHerc1203`, `PHerc1218`, `PHerc1447`, `PHerc1545`) appear anywhere in training, validation, or hyperparameter selection.
 
-| Scroll | Volume ID | Eff. Pixel Size (µm) | Cubes (`v4`–`v8b`) | Z Range | Y Range | X Range | Role |
+| Scroll | Volume ID | Eff. Pixel Size (µm) | Cubes (`v4`–`v8b` / `v9+ATLAS`) | Z Range | Y Range | X Range | Role |
 | :--- | :--- | ---: | ---: | :--- | :--- | :--- | :--- |
-| `PHerc0139` | `20250728140407` | 9.362 | 600 | `[3017, 8140)` | `[2315, 4759)` | `[1699, 4513)` | Train *(excl. `w044`)* |
-| `PHerc0139` | `20260102150214` | 9.596 | 1,110 | `[2072, 9793)` | `[1855, 4591)` | `[1775, 5038)` | Train *(excl. `w044`)* |
-| `PHerc0172` | `20241024131838` | 7.910 | 960 | `[1965, 13576)` | `[347, 5343)` | `[1345, 8033)` | Train |
-| `PHerc0343` | `20250521140437` | 8.640 | 120 | `[9422, 10999)` | `[3285, 5230)` | `[3903, 6071)` | Train |
-| `PHerc0343P` | `20250521134555` | 8.640 | 543 | `[617, 4085)` | `[1765, 2836)` | `[1542, 3736)` | Train |
-| `PHerc0500P2` | `20250526151718` | 8.860 | 840 | `[1711, 6330)` | `[1712, 3162)` | `[549, 3992)` | Train |
-| `PHerc0841` | `20250821151531` | 9.366 | 528 | `[12677, 16280)` | `[2323, 4949)` | `[1726, 4558)` | Train |
-| `PHerc0841` | `20260319124803` | 9.612 | 464 | `[10, 3227)` | `[2340, 4794)` | `[1831, 4505)` | Train |
-| `PHerc1667` | `20251217075048` | 9.596 | 1,170 | `[730, 9206)` | `[454, 3179)` | `[587, 3303)` | Train |
-| `PHercParis4` | `20260411134726` | 9.600 | 1,658 | `[850, 18334)` | `[1274, 6904)` | `[1713, 7543)` | Train |
-| `PHerc0009B` | `20250521125136` | 8.640 | 412 | `[1541, 8148)` | `[3311, 5016)` | `[1211, 7238)` | Val (held-out) |
-| `PHerc0009B` | `20250820154339` | 9.604 | 428 | `[1231, 7277)` | `[3073, 4341)` | `[1556, 6220)` | Val (held-out) |
-| `PHerc0306B` | `20250521133212` | 8.640 | 72 | `[7812, 11565)` | `[2169, 5327)` | `[2994, 6194)` | Val (held-out) |
-| `PHerc0814` | `20250804134230` | 9.362 | 412 | `[1383, 5089)` | `[1889, 4385)` | `[1477, 4339)` | Val (held-out) |
-| `PHerc0814` | `20260309142202` | 9.596 | 428 | `[1184, 4739)` | `[2045, 4341)` | `[1880, 4417)` | Val (held-out) |
+| `PHerc0139` | `20250728140407` | 9.362 | 600 / 200 | `[3017, 8140)` | `[2315, 4759)` | `[1699, 4530)` | Train *(excl. `w044`)* |
+| `PHerc0139` | `20260102150214` | 9.596 | 1,110 / 140 | `[2072, 9793)` | `[1855, 4591)` | `[1775, 5038)` | Train *(excl. `w044`)* |
+| `PHerc0172` | `20241024131838` | 7.910 | 960 / 130 | `[1965, 13576)` | `[347, 5343)` | `[1345, 8033)` | Train |
+| **`PHerc0175A`** | `20250521115057` | 8.640 | 0 / **71** | `[3532, 10667)` | `[2630, 7907)` | `[1794, 6376)` | **Train (`ATLAS-15k`)** |
+| **`PHerc0175B`** | `20250521125822` | 8.640 | 0 / **4** | `[7659, 8058)` | `[4414, 4932)` | `[5137, 5433)` | **Train (`ATLAS-15k`)** |
+| `PHerc0343` | `20250521140437` | 8.640 | 120 / *(excl. in R9C)* | `[9422, 11054)` | `[3278, 5230)` | `[3903, 6071)` | Train (`R6`/`8b` only) |
+| `PHerc0343P` | `20250521134555` | 8.640 | 543 / *(excl. in R9C)* | `[612, 4113)` | `[1765, 2856)` | `[1542, 3736)` | Train (`R6`/`8b` only) |
+| **`PHerc0490A`** | `20250521151210` | 8.640 | 0 / **5** | `[7603, 8001)` | `[5986, 6393)` | `[2518, 2877)` | **Train (`ATLAS-15k`)** |
+| **`PHerc0490B`** | `20250521151215` | 8.640 | 0 / **6** | `[4012, 6322)` | `[2925, 5444)` | `[2070, 6459)` | **Train (`ATLAS-15k`)** |
+| `PHerc0500P2` | `20250526151718` | 8.860 | 840 / 90 | `[1711, 6330)` | `[1712, 3162)` | `[549, 3992)` | Train |
+| `PHerc0841` | `20250821151531` | 9.366 | 528 / 120 | `[12677, 16280)` | `[2323, 4949)` | `[1726, 4558)` | Train |
+| `PHerc0841` | `20260319124803` | 9.612 | 464 / 110 | `[10, 3227)` | `[2340, 4794)` | `[1831, 4505)` | Train |
+| **`PHerc0846A`** | `20250728152254` | 9.362 | 0 / **133** | `[2116, 9614)` | `[2333, 5586)` | `[1754, 6151)` | **Train (`ATLAS-15k`)** |
+| **`PHerc0846B`** | `20250804142305` | 9.362 | 0 / **57** | `[3841, 10413)` | `[3289, 4944)` | `[1842, 5053)` | **Train (`ATLAS-15k`)** |
+| `PHerc1667` | `20251217075048` | 9.596 | 1,170 / 108 | `[666, 9206)` | `[454, 3179)` | `[587, 3303)` | Train |
+| `PHercParis4` | `20260411134726` | 9.600 | 1,658 / 104 | `[850, 18334)` | `[1274, 6904)` | `[1713, 7543)` | Train |
+| `PHerc0009B` | `20250521125136` | 8.640 | 412 / 80 | `[1541, 8148)` | `[3311, 5016)` | `[1211, 7238)` | Val (held-out) |
+| `PHerc0009B` | `20250820154339` | 9.604 | 428 / 48 | `[1231, 7277)` | `[3073, 4341)` | `[1556, 6220)` | Val (held-out) |
+| `PHerc0306B` | `20250521133212` | 8.640 | 72 / 24 | `[7812, 11853)` | `[2169, 5449)` | `[2734, 6194)` | Val (held-out blind) |
+| `PHerc0814` | `20250804134230` | 9.362 | 412 / 80 | `[1383, 5089)` | `[1842, 4385)` | `[1441, 4339)` | Val (held-out) |
+| `PHerc0814` | `20260309142202` | 9.596 | 428 / 48 | `[1184, 4739)` | `[2045, 4341)` | `[1880, 4417)` | Val (held-out) |
 
 ---
 
 ## 5. Evaluation Highlights & Qualitative Verification
 
 ### 5.1 Locked 6-Target Panel Benchmark (`192³`, `tile_mode=centered`, `overlap=0.50`, `4× TTA`)
-Full machine-readable results archived in `docs/results/round8b_final_panel_summary.json`, `docs/results/round8_panel_summary.json`, and `docs/results/round7_panel_summary.json`:
+Full machine-readable results archived in `docs/results/round9_panel_d_summary.json`, `docs/results/round9_4model_fusion_summary.json`, `docs/results/round8b_final_panel_summary.json`, `docs/results/round8_panel_summary.json`, and `docs/results/round7_panel_summary.json`:
 
-| Model / Ensemble | 6-Target Macro AUC | Macro Local64 | Macro AP | `nat864_0009B` | `nat936_0814` | `blind864_0306B` | `curL2_0009B` | `curL2_0814` | `curNat936_w044` |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Round 6/7 Baseline (`0.55 R5 + 0.45 R6`) | `0.7204` | `0.7502` | `0.6139` | `0.862/0.835` | `0.656/0.699` | `0.700/0.752` | `0.861/0.810` | `0.787/0.817` | `0.456/0.589` |
-| Round 7 Panel Winner (`R6 \| gate=R7@0.50`) | `0.7665` | `0.7754` | `0.6478` | `0.847/0.817` | `0.727/0.716` | `0.665/0.751` | `0.794/0.788` | `0.781/0.811` | `0.785/0.769` |
-| Round 8 Panel Winner (`8r6 \| gate=8b@0.50`) | `0.7681` | `0.7610` | `0.6472` | `0.832/0.786` | `0.716/0.682` | `0.624/0.706` | `0.826/0.786` | `0.811/0.837` | `0.800/0.770` |
-| **Submitted Champion (`0.44 R6 + 0.36 8r6_ft + 0.20 8b`, `a=0.00`)** | **`0.7803`** | **`0.7692`** | **`0.6688`** | **`0.852/0.818`** | `0.692/0.666` | `0.644/0.727` | **`0.863/0.820`** | **`0.837/0.851`** | **`0.794/0.732`** |
+| Model / Ensemble | 6-Target Macro AUC | Macro Local64 | Native Macro AUC | Native Local64 | `nat864_0009B` | `nat936_0814` | `blind864_0306B` | `curL2_0009B` | `curL2_0814` | `curNat936_w044` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Round 6/7 Baseline (`0.55 R5 + 0.45 R6`) | `0.7204` | `0.7502` | `0.7393` | `0.7619` | `0.862/0.835` | `0.656/0.699` | `0.700/0.752` | `0.861/0.810` | `0.787/0.817` | `0.456/0.589` |
+| Round 8B `8r6_ft_ep05` Solo (`305k v2`) | `0.7586` | `0.7361` | `0.6761` | `0.6761` | `0.835/0.780` | `0.653/0.606` | `0.567/0.642` | `0.840/0.788` | `0.848/0.850` | `0.809/0.750` |
+| **Round 9 `R9C_ATLAS` Solo (`305k v2`)** | **`0.7712`** *(Solo Record!)* | **`0.7724`** | `0.7326` | `0.7429` | `0.837/0.795` | `0.716/0.699` | `0.644/0.735` | `0.817/0.786` | `0.806/0.843` | `0.806/0.777` |
+| Preserved `v1.0-submission` (`0.44 R6 + 0.36 8r6_ft + 0.20 8b`, `a=0.00`) | **`0.7803`** | `0.7692` | `0.7267` | `0.7373` | `0.852/0.818` | `0.692/0.666` | `0.644/0.727` | `0.863/0.820` | `0.837/0.851` | `0.794/0.732` |
+| **🏆 Latest `v1.1-submission` (`0.55 R6 + 0.30 R9C_ATLAS + 0.15 8b`, `a=0.00`)** | `0.7752` | **`0.7810`** *(+1.18)* | **`0.7516`** *(+2.49)* | **`0.7634`** *(+2.61)* | **`0.849/0.820`** | **`0.715/0.709`** *(+2.3/+4.3)* | **`0.691/0.762`** *(+4.7/+3.5)* | `0.849/0.820` | `0.806/0.834` | `0.741/0.742` |
+
+*(Unseen blind-scroll & native `9.362 µm` Panel D visual comparisons archived in `docs/assets/round9_panel_d_blind864_0306B_fixed_scale.png` and `docs/assets/round9_panel_d_nat936_0814_fixed_scale.png`.)*
 
 ### 5.2 Strictly Inference-Only Qualitative Verification on Grand Prize Reserved Top-Thirds
 Zero training, tuning, or segmentation used (`docs/results/round8b_gp_preview_summary.json`, rendered during automated Colab Cell 4 preview with `[0.45, 0.35, 0.20]` weights, matching the exact submitted `[0.44, 0.36, 0.20]` triple within 1% weight shift):

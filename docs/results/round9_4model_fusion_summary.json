@@ -1,0 +1,4323 @@
+[
+  {
+    "config_key": "B_R6_44_R9G_36_8b_20",
+    "weights_R6_R9C_R9G_8b": [
+      0.44,
+      0.0,
+      0.36,
+      0.2
+    ],
+    "macro_auc": 0.7820166666666667,
+    "macro_ap": 0.6624833333333333,
+    "macro_local64_auc": 0.7776333333333333,
+    "native_macro_auc": 0.7365333333333334,
+    "native_local64_auc": 0.7444666666666667,
+    "mean_CP": 1.7806666666666668,
+    "mean_D_gain": 0.06605833333333333,
+    "per_target_auc": {
+      "nat864_0009B": 0.8386,
+      "nat936_0814": 0.7062,
+      "blind864_0306B": 0.6648,
+      "curL2_0009B": 0.8747,
+      "curL2_0814": 0.8336,
+      "curNat936_w044": 0.7742
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.808,
+      "nat936_0814": 0.6889,
+      "blind864_0306B": 0.7365,
+      "curL2_0009B": 0.8268,
+      "curL2_0814": 0.8564,
+      "curNat936_w044": 0.7492
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 6,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8386 < 0.850)",
+        "nat864_0009B.l64 (0.8080 < 0.818)",
+        "nat936_0814.auc (0.7062 < 0.720)",
+        "nat936_0814.l64 (0.6889 < 0.705)",
+        "blind864_0306B.auc (0.6648 < 0.690)",
+        "blind864_0306B.l64 (0.7365 < 0.760)",
+        "curL2_0814.auc (0.8336 < 0.835)",
+        "curNat936_w044.auc (0.7742 < 0.790)",
+        "macro_auc (0.7820 < 0.790)",
+        "macro_ap (0.6625 < 0.675)",
+        "macro_local64_auc (0.7776 < 0.782)",
+        "native_local64_auc (0.7445 < 0.765)",
+        "native_macro_auc (0.7365 < 0.755)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8386,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.808,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7062,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6889,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6648,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7365,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8747,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8268,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8336,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8564,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7742,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7492,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78202,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66248,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77763,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.74447,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.73653,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.78067,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06606,
+          "floor": 0.065,
+          "passed": true
+        }
+      }
+    }
+  },
+  {
+    "config_key": "B_R6_40_R9G_45_8b_15",
+    "weights_R6_R9C_R9G_8b": [
+      0.4,
+      0.0,
+      0.45,
+      0.15
+    ],
+    "macro_auc": 0.78255,
+    "macro_ap": 0.66095,
+    "macro_local64_auc": 0.7761666666666667,
+    "native_macro_auc": 0.7322666666666667,
+    "native_local64_auc": 0.7383666666666665,
+    "mean_CP": 1.7503333333333335,
+    "mean_D_gain": 0.06584,
+    "per_target_auc": {
+      "nat864_0009B": 0.8348,
+      "nat936_0814": 0.7114,
+      "blind864_0306B": 0.6506,
+      "curL2_0009B": 0.8697,
+      "curL2_0814": 0.8369,
+      "curNat936_w044": 0.7919
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.8006,
+      "nat936_0814": 0.6878,
+      "blind864_0306B": 0.7267,
+      "curL2_0009B": 0.822,
+      "curL2_0814": 0.8613,
+      "curNat936_w044": 0.7586
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 8,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8348 < 0.850)",
+        "nat864_0009B.l64 (0.8006 < 0.818)",
+        "nat936_0814.auc (0.7114 < 0.720)",
+        "nat936_0814.l64 (0.6878 < 0.705)",
+        "blind864_0306B.auc (0.6506 < 0.690)",
+        "blind864_0306B.l64 (0.7267 < 0.760)",
+        "macro_auc (0.7825 < 0.790)",
+        "macro_ap (0.6610 < 0.675)",
+        "macro_local64_auc (0.7762 < 0.782)",
+        "native_local64_auc (0.7384 < 0.765)",
+        "native_macro_auc (0.7323 < 0.755)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8348,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.8006,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7114,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6878,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6506,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7267,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8697,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.822,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8369,
+          "floor": 0.835,
+          "passed": true
+        },
+        "curL2_0814.l64": {
+          "value": 0.8613,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7919,
+          "floor": 0.79,
+          "passed": true
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7586,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78255,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66095,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77617,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.73837,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.73227,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.75033,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06584,
+          "floor": 0.065,
+          "passed": true
+        }
+      }
+    }
+  },
+  {
+    "config_key": "D_R6_55_R9C_30_8b_15",
+    "weights_R6_R9C_R9G_8b": [
+      0.55,
+      0.3,
+      0.0,
+      0.15
+    ],
+    "macro_auc": 0.77515,
+    "macro_ap": 0.6545166666666666,
+    "macro_local64_auc": 0.7809666666666667,
+    "native_macro_auc": 0.7515999999999999,
+    "native_local64_auc": 0.7633666666666666,
+    "mean_CP": 1.713,
+    "mean_D_gain": 0.05889166666666667,
+    "per_target_auc": {
+      "nat864_0009B": 0.849,
+      "nat936_0814": 0.7152,
+      "blind864_0306B": 0.6906,
+      "curL2_0009B": 0.8494,
+      "curL2_0814": 0.8059,
+      "curNat936_w044": 0.7408
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.8196,
+      "nat936_0814": 0.7088,
+      "blind864_0306B": 0.7617,
+      "curL2_0009B": 0.8201,
+      "curL2_0814": 0.834,
+      "curNat936_w044": 0.7416
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 7,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8490 < 0.850)",
+        "nat936_0814.auc (0.7152 < 0.720)",
+        "curL2_0009B.auc (0.8494 < 0.860)",
+        "curL2_0814.auc (0.8059 < 0.835)",
+        "curL2_0814.l64 (0.8340 < 0.847)",
+        "curNat936_w044.auc (0.7408 < 0.790)",
+        "macro_auc (0.7752 < 0.790)",
+        "macro_ap (0.6545 < 0.675)",
+        "macro_local64_auc (0.7810 < 0.782)",
+        "native_local64_auc (0.7634 < 0.765)",
+        "native_macro_auc (0.7516 < 0.755)",
+        "mean_D_gain (0.0589 < 0.065)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.849,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.8196,
+          "floor": 0.818,
+          "passed": true
+        },
+        "nat936_0814.auc": {
+          "value": 0.7152,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.7088,
+          "floor": 0.705,
+          "passed": true
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6906,
+          "floor": 0.69,
+          "passed": true
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7617,
+          "floor": 0.76,
+          "passed": true
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8494,
+          "floor": 0.86,
+          "passed": false
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8201,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8059,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.834,
+          "floor": 0.847,
+          "passed": false
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7408,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7416,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.77515,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.65452,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.78097,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.76337,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.7516,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.713,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.05889,
+          "floor": 0.065,
+          "passed": false
+        }
+      }
+    }
+  },
+  {
+    "config_key": "D_R6_50_R9C_40_8b_10",
+    "weights_R6_R9C_R9G_8b": [
+      0.5,
+      0.4,
+      0.0,
+      0.1
+    ],
+    "macro_auc": 0.7772666666666667,
+    "macro_ap": 0.6549,
+    "macro_local64_auc": 0.7821166666666667,
+    "native_macro_auc": 0.7508333333333334,
+    "native_local64_auc": 0.7626666666666667,
+    "mean_CP": 1.6735,
+    "mean_D_gain": 0.057653333333333334,
+    "per_target_auc": {
+      "nat864_0009B": 0.8474,
+      "nat936_0814": 0.7246,
+      "blind864_0306B": 0.6805,
+      "curL2_0009B": 0.8389,
+      "curL2_0814": 0.8051,
+      "curNat936_w044": 0.7671
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.8153,
+      "nat936_0814": 0.7146,
+      "blind864_0306B": 0.7581,
+      "curL2_0009B": 0.8144,
+      "curL2_0814": 0.8382,
+      "curNat936_w044": 0.7521
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 4,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8474 < 0.850)",
+        "nat864_0009B.l64 (0.8153 < 0.818)",
+        "blind864_0306B.auc (0.6805 < 0.690)",
+        "blind864_0306B.l64 (0.7581 < 0.760)",
+        "curL2_0009B.auc (0.8389 < 0.860)",
+        "curL2_0009B.l64 (0.8144 < 0.817)",
+        "curL2_0814.auc (0.8051 < 0.835)",
+        "curL2_0814.l64 (0.8382 < 0.847)",
+        "curNat936_w044.auc (0.7671 < 0.790)",
+        "macro_auc (0.7773 < 0.790)",
+        "macro_ap (0.6549 < 0.675)",
+        "native_local64_auc (0.7627 < 0.765)",
+        "native_macro_auc (0.7508 < 0.755)",
+        "mean_CP (1.6735 < 1.700)",
+        "mean_D_gain (0.0577 < 0.065)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8474,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.8153,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7246,
+          "floor": 0.72,
+          "passed": true
+        },
+        "nat936_0814.l64": {
+          "value": 0.7146,
+          "floor": 0.705,
+          "passed": true
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6805,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7581,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8389,
+          "floor": 0.86,
+          "passed": false
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8144,
+          "floor": 0.817,
+          "passed": false
+        },
+        "curL2_0814.auc": {
+          "value": 0.8051,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8382,
+          "floor": 0.847,
+          "passed": false
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7671,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7521,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.77727,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.6549,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.78212,
+          "floor": 0.782,
+          "passed": true
+        },
+        "native_local64_auc": {
+          "value": 0.76267,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.75083,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.6735,
+          "floor": 1.7,
+          "passed": false
+        },
+        "mean_D_gain": {
+          "value": 0.05765,
+          "floor": 0.065,
+          "passed": false
+        }
+      }
+    }
+  },
+  {
+    "config_key": "3M_R9C_50_R9G_35_8b_15",
+    "weights_R6_R9C_R9G_8b": [
+      0.0,
+      0.5,
+      0.35,
+      0.15
+    ],
+    "macro_auc": 0.7817,
+    "macro_ap": 0.6591833333333333,
+    "macro_local64_auc": 0.7741333333333333,
+    "native_macro_auc": 0.7298,
+    "native_local64_auc": 0.7348666666666667,
+    "mean_CP": 1.788,
+    "mean_D_gain": 0.06831833333333334,
+    "per_target_auc": {
+      "nat864_0009B": 0.8331,
+      "nat936_0814": 0.7109,
+      "blind864_0306B": 0.6454,
+      "curL2_0009B": 0.8706,
+      "curL2_0814": 0.8357,
+      "curNat936_w044": 0.7945
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.7962,
+      "nat936_0814": 0.6884,
+      "blind864_0306B": 0.72,
+      "curL2_0009B": 0.8198,
+      "curL2_0814": 0.8609,
+      "curNat936_w044": 0.7595
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 8,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8331 < 0.850)",
+        "nat864_0009B.l64 (0.7962 < 0.818)",
+        "nat936_0814.auc (0.7109 < 0.720)",
+        "nat936_0814.l64 (0.6884 < 0.705)",
+        "blind864_0306B.auc (0.6454 < 0.690)",
+        "blind864_0306B.l64 (0.7200 < 0.760)",
+        "macro_auc (0.7817 < 0.790)",
+        "macro_ap (0.6592 < 0.675)",
+        "macro_local64_auc (0.7741 < 0.782)",
+        "native_local64_auc (0.7349 < 0.765)",
+        "native_macro_auc (0.7298 < 0.755)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8331,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.7962,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7109,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6884,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6454,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.72,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8706,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8198,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8357,
+          "floor": 0.835,
+          "passed": true
+        },
+        "curL2_0814.l64": {
+          "value": 0.8609,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7945,
+          "floor": 0.79,
+          "passed": true
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7595,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.7817,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.65918,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77413,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.73487,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.7298,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.788,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06832,
+          "floor": 0.065,
+          "passed": true
+        }
+      }
+    }
+  },
+  {
+    "config_key": "3M_R9C_45_R9G_40_8b_15",
+    "weights_R6_R9C_R9G_8b": [
+      0.0,
+      0.45,
+      0.4,
+      0.15
+    ],
+    "macro_auc": 0.7815333333333334,
+    "macro_ap": 0.6587,
+    "macro_local64_auc": 0.7731500000000001,
+    "native_macro_auc": 0.7278333333333333,
+    "native_local64_auc": 0.7321666666666667,
+    "mean_CP": 1.7893333333333334,
+    "mean_D_gain": 0.06893666666666667,
+    "per_target_auc": {
+      "nat864_0009B": 0.8315,
+      "nat936_0814": 0.7102,
+      "blind864_0306B": 0.6418,
+      "curL2_0009B": 0.8719,
+      "curL2_0814": 0.8376,
+      "curNat936_w044": 0.7962
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.7943,
+      "nat936_0814": 0.6862,
+      "blind864_0306B": 0.716,
+      "curL2_0009B": 0.8196,
+      "curL2_0814": 0.8624,
+      "curNat936_w044": 0.7604
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 8,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8315 < 0.850)",
+        "nat864_0009B.l64 (0.7943 < 0.818)",
+        "nat936_0814.auc (0.7102 < 0.720)",
+        "nat936_0814.l64 (0.6862 < 0.705)",
+        "blind864_0306B.auc (0.6418 < 0.690)",
+        "blind864_0306B.l64 (0.7160 < 0.760)",
+        "macro_auc (0.7815 < 0.790)",
+        "macro_ap (0.6587 < 0.675)",
+        "macro_local64_auc (0.7732 < 0.782)",
+        "native_local64_auc (0.7322 < 0.765)",
+        "native_macro_auc (0.7278 < 0.755)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8315,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.7943,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7102,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6862,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6418,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.716,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8719,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8196,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8376,
+          "floor": 0.835,
+          "passed": true
+        },
+        "curL2_0814.l64": {
+          "value": 0.8624,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7962,
+          "floor": 0.79,
+          "passed": true
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7604,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78153,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.6587,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77315,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.73217,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.72783,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.78933,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06894,
+          "floor": 0.065,
+          "passed": true
+        }
+      }
+    }
+  },
+  {
+    "config_key": "3M_R9C_55_R9G_30_8b_15",
+    "weights_R6_R9C_R9G_8b": [
+      0.0,
+      0.55,
+      0.3,
+      0.15
+    ],
+    "macro_auc": 0.7818166666666667,
+    "macro_ap": 0.6595333333333334,
+    "macro_local64_auc": 0.7750333333333334,
+    "native_macro_auc": 0.7318000000000001,
+    "native_local64_auc": 0.7375333333333334,
+    "mean_CP": 1.7868333333333337,
+    "mean_D_gain": 0.06770166666666666,
+    "per_target_auc": {
+      "nat864_0009B": 0.8348,
+      "nat936_0814": 0.7116,
+      "blind864_0306B": 0.649,
+      "curL2_0009B": 0.8693,
+      "curL2_0814": 0.8336,
+      "curNat936_w044": 0.7926
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.798,
+      "nat936_0814": 0.6906,
+      "blind864_0306B": 0.724,
+      "curL2_0009B": 0.8199,
+      "curL2_0814": 0.8593,
+      "curNat936_w044": 0.7584
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 7,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8348 < 0.850)",
+        "nat864_0009B.l64 (0.7980 < 0.818)",
+        "nat936_0814.auc (0.7116 < 0.720)",
+        "nat936_0814.l64 (0.6906 < 0.705)",
+        "blind864_0306B.auc (0.6490 < 0.690)",
+        "blind864_0306B.l64 (0.7240 < 0.760)",
+        "curL2_0814.auc (0.8336 < 0.835)",
+        "macro_auc (0.7818 < 0.790)",
+        "macro_ap (0.6595 < 0.675)",
+        "macro_local64_auc (0.7750 < 0.782)",
+        "native_local64_auc (0.7375 < 0.765)",
+        "native_macro_auc (0.7318 < 0.755)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8348,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.798,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7116,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6906,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.649,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.724,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8693,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8199,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8336,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8593,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7926,
+          "floor": 0.79,
+          "passed": true
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7584,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78182,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.65953,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77503,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.73753,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.7318,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.78683,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.0677,
+          "floor": 0.065,
+          "passed": true
+        }
+      }
+    }
+  },
+  {
+    "config_key": "3M_R9C_50_R9G_30_8b_20",
+    "weights_R6_R9C_R9G_8b": [
+      0.0,
+      0.5,
+      0.3,
+      0.2
+    ],
+    "macro_auc": 0.7815500000000001,
+    "macro_ap": 0.6605,
+    "macro_local64_auc": 0.7749166666666666,
+    "native_macro_auc": 0.7321,
+    "native_local64_auc": 0.7382666666666666,
+    "mean_CP": 1.8239999999999998,
+    "mean_D_gain": 0.06939833333333333,
+    "per_target_auc": {
+      "nat864_0009B": 0.8354,
+      "nat936_0814": 0.7059,
+      "blind864_0306B": 0.655,
+      "curL2_0009B": 0.8773,
+      "curL2_0814": 0.8346,
+      "curNat936_w044": 0.7811
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.8016,
+      "nat936_0814": 0.6876,
+      "blind864_0306B": 0.7256,
+      "curL2_0009B": 0.8247,
+      "curL2_0814": 0.8583,
+      "curNat936_w044": 0.7517
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 6,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8354 < 0.850)",
+        "nat864_0009B.l64 (0.8016 < 0.818)",
+        "nat936_0814.auc (0.7059 < 0.720)",
+        "nat936_0814.l64 (0.6876 < 0.705)",
+        "blind864_0306B.auc (0.6550 < 0.690)",
+        "blind864_0306B.l64 (0.7256 < 0.760)",
+        "curL2_0814.auc (0.8346 < 0.835)",
+        "curNat936_w044.auc (0.7811 < 0.790)",
+        "macro_auc (0.7816 < 0.790)",
+        "macro_ap (0.6605 < 0.675)",
+        "macro_local64_auc (0.7749 < 0.782)",
+        "native_local64_auc (0.7383 < 0.765)",
+        "native_macro_auc (0.7321 < 0.755)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8354,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.8016,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7059,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6876,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.655,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7256,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8773,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8247,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8346,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8583,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7811,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7517,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78155,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.6605,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77492,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.73827,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.7321,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.824,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.0694,
+          "floor": 0.065,
+          "passed": true
+        }
+      }
+    }
+  },
+  {
+    "config_key": "3M_R9C_44_R9G_36_8b_20",
+    "weights_R6_R9C_R9G_8b": [
+      0.0,
+      0.44,
+      0.36,
+      0.2
+    ],
+    "macro_auc": 0.7816000000000001,
+    "macro_ap": 0.6602166666666668,
+    "macro_local64_auc": 0.7739333333333334,
+    "native_macro_auc": 0.7298,
+    "native_local64_auc": 0.7352,
+    "mean_CP": 1.825,
+    "mean_D_gain": 0.07014166666666666,
+    "per_target_auc": {
+      "nat864_0009B": 0.8334,
+      "nat936_0814": 0.7056,
+      "blind864_0306B": 0.6504,
+      "curL2_0009B": 0.8788,
+      "curL2_0814": 0.8371,
+      "curNat936_w044": 0.7843
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.7994,
+      "nat936_0814": 0.6854,
+      "blind864_0306B": 0.7208,
+      "curL2_0009B": 0.8246,
+      "curL2_0814": 0.8603,
+      "curNat936_w044": 0.7531
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 7,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8334 < 0.850)",
+        "nat864_0009B.l64 (0.7994 < 0.818)",
+        "nat936_0814.auc (0.7056 < 0.720)",
+        "nat936_0814.l64 (0.6854 < 0.705)",
+        "blind864_0306B.auc (0.6504 < 0.690)",
+        "blind864_0306B.l64 (0.7208 < 0.760)",
+        "curNat936_w044.auc (0.7843 < 0.790)",
+        "macro_auc (0.7816 < 0.790)",
+        "macro_ap (0.6602 < 0.675)",
+        "macro_local64_auc (0.7739 < 0.782)",
+        "native_local64_auc (0.7352 < 0.765)",
+        "native_macro_auc (0.7298 < 0.755)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8334,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.7994,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7056,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6854,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6504,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7208,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8788,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8246,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8371,
+          "floor": 0.835,
+          "passed": true
+        },
+        "curL2_0814.l64": {
+          "value": 0.8603,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7843,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7531,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.7816,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66022,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77393,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.7352,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.7298,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.825,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.07014,
+          "floor": 0.065,
+          "passed": true
+        }
+      }
+    }
+  },
+  {
+    "config_key": "3M_R9C_60_R9G_25_8b_15",
+    "weights_R6_R9C_R9G_8b": [
+      0.0,
+      0.6,
+      0.25,
+      0.15
+    ],
+    "macro_auc": 0.7818333333333333,
+    "macro_ap": 0.6597,
+    "macro_local64_auc": 0.7758833333333333,
+    "native_macro_auc": 0.7338000000000001,
+    "native_local64_auc": 0.7401333333333332,
+    "mean_CP": 1.7853333333333332,
+    "mean_D_gain": 0.06708666666666667,
+    "per_target_auc": {
+      "nat864_0009B": 0.8364,
+      "nat936_0814": 0.7122,
+      "blind864_0306B": 0.6528,
+      "curL2_0009B": 0.8678,
+      "curL2_0814": 0.8314,
+      "curNat936_w044": 0.7904
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.7998,
+      "nat936_0814": 0.6928,
+      "blind864_0306B": 0.7278,
+      "curL2_0009B": 0.82,
+      "curL2_0814": 0.8575,
+      "curNat936_w044": 0.7574
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 7,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8364 < 0.850)",
+        "nat864_0009B.l64 (0.7998 < 0.818)",
+        "nat936_0814.auc (0.7122 < 0.720)",
+        "nat936_0814.l64 (0.6928 < 0.705)",
+        "blind864_0306B.auc (0.6528 < 0.690)",
+        "blind864_0306B.l64 (0.7278 < 0.760)",
+        "curL2_0814.auc (0.8314 < 0.835)",
+        "macro_auc (0.7818 < 0.790)",
+        "macro_ap (0.6597 < 0.675)",
+        "macro_local64_auc (0.7759 < 0.782)",
+        "native_local64_auc (0.7401 < 0.765)",
+        "native_macro_auc (0.7338 < 0.755)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8364,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.7998,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7122,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6928,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6528,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7278,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8678,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.82,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8314,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8575,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7904,
+          "floor": 0.79,
+          "passed": true
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7574,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78183,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.6597,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77588,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.74013,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.7338,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.78533,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06709,
+          "floor": 0.065,
+          "passed": true
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_30_30_25_15",
+    "weights_R6_R9C_R9G_8b": [
+      0.3,
+      0.3,
+      0.25,
+      0.15
+    ],
+    "macro_auc": 0.7821000000000001,
+    "macro_ap": 0.6609166666666667,
+    "macro_local64_auc": 0.7785333333333333,
+    "native_macro_auc": 0.7385666666666667,
+    "native_local64_auc": 0.7465999999999999,
+    "mean_CP": 1.7536666666666665,
+    "mean_D_gain": 0.064295,
+    "per_target_auc": {
+      "nat864_0009B": 0.8399,
+      "nat936_0814": 0.7133,
+      "blind864_0306B": 0.6625,
+      "curL2_0009B": 0.8645,
+      "curL2_0814": 0.8285,
+      "curNat936_w044": 0.7839
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.8057,
+      "nat936_0814": 0.6958,
+      "blind864_0306B": 0.7383,
+      "curL2_0009B": 0.8218,
+      "curL2_0814": 0.8547,
+      "curNat936_w044": 0.7549
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 5,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8399 < 0.850)",
+        "nat864_0009B.l64 (0.8057 < 0.818)",
+        "nat936_0814.auc (0.7133 < 0.720)",
+        "nat936_0814.l64 (0.6958 < 0.705)",
+        "blind864_0306B.auc (0.6625 < 0.690)",
+        "blind864_0306B.l64 (0.7383 < 0.760)",
+        "curL2_0814.auc (0.8285 < 0.835)",
+        "curNat936_w044.auc (0.7839 < 0.790)",
+        "macro_auc (0.7821 < 0.790)",
+        "macro_ap (0.6609 < 0.675)",
+        "macro_local64_auc (0.7785 < 0.782)",
+        "native_local64_auc (0.7466 < 0.765)",
+        "native_macro_auc (0.7386 < 0.755)",
+        "mean_D_gain (0.0643 < 0.065)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8399,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.8057,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7133,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6958,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6625,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7383,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8645,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8218,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8285,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8547,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7839,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7549,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.7821,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66092,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77853,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.7466,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.73857,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.75367,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.0643,
+          "floor": 0.065,
+          "passed": false
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_35_25_25_15",
+    "weights_R6_R9C_R9G_8b": [
+      0.35,
+      0.25,
+      0.25,
+      0.15
+    ],
+    "macro_auc": 0.7820999999999999,
+    "macro_ap": 0.66105,
+    "macro_local64_auc": 0.7789,
+    "native_macro_auc": 0.7393333333333333,
+    "native_local64_auc": 0.7476333333333333,
+    "mean_CP": 1.7483333333333333,
+    "mean_D_gain": 0.06383333333333334,
+    "per_target_auc": {
+      "nat864_0009B": 0.8404,
+      "nat936_0814": 0.7135,
+      "blind864_0306B": 0.6641,
+      "curL2_0009B": 0.8639,
+      "curL2_0814": 0.828,
+      "curNat936_w044": 0.7827
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.8067,
+      "nat936_0814": 0.6963,
+      "blind864_0306B": 0.7399,
+      "curL2_0009B": 0.822,
+      "curL2_0814": 0.8541,
+      "curNat936_w044": 0.7544
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 5,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8404 < 0.850)",
+        "nat864_0009B.l64 (0.8067 < 0.818)",
+        "nat936_0814.auc (0.7135 < 0.720)",
+        "nat936_0814.l64 (0.6963 < 0.705)",
+        "blind864_0306B.auc (0.6641 < 0.690)",
+        "blind864_0306B.l64 (0.7399 < 0.760)",
+        "curL2_0814.auc (0.8280 < 0.835)",
+        "curNat936_w044.auc (0.7827 < 0.790)",
+        "macro_auc (0.7821 < 0.790)",
+        "macro_ap (0.6611 < 0.675)",
+        "macro_local64_auc (0.7789 < 0.782)",
+        "native_local64_auc (0.7476 < 0.765)",
+        "native_macro_auc (0.7393 < 0.755)",
+        "mean_D_gain (0.0638 < 0.065)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8404,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.8067,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7135,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6963,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6641,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7399,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8639,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.822,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.828,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8541,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7827,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7544,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.7821,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66105,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.7789,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.74763,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.73933,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.74833,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06383,
+          "floor": 0.065,
+          "passed": false
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_25_35_25_15",
+    "weights_R6_R9C_R9G_8b": [
+      0.25,
+      0.35,
+      0.25,
+      0.15
+    ],
+    "macro_auc": 0.7820999999999999,
+    "macro_ap": 0.6607666666666666,
+    "macro_local64_auc": 0.7781166666666666,
+    "native_macro_auc": 0.7378,
+    "native_local64_auc": 0.7455666666666666,
+    "mean_CP": 1.7588333333333335,
+    "mean_D_gain": 0.06475833333333333,
+    "per_target_auc": {
+      "nat864_0009B": 0.8393,
+      "nat936_0814": 0.7132,
+      "blind864_0306B": 0.6609,
+      "curL2_0009B": 0.8651,
+      "curL2_0814": 0.829,
+      "curNat936_w044": 0.7851
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.8048,
+      "nat936_0814": 0.6953,
+      "blind864_0306B": 0.7366,
+      "curL2_0009B": 0.8215,
+      "curL2_0814": 0.8552,
+      "curNat936_w044": 0.7553
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 5,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8393 < 0.850)",
+        "nat864_0009B.l64 (0.8048 < 0.818)",
+        "nat936_0814.auc (0.7132 < 0.720)",
+        "nat936_0814.l64 (0.6953 < 0.705)",
+        "blind864_0306B.auc (0.6609 < 0.690)",
+        "blind864_0306B.l64 (0.7366 < 0.760)",
+        "curL2_0814.auc (0.8290 < 0.835)",
+        "curNat936_w044.auc (0.7851 < 0.790)",
+        "macro_auc (0.7821 < 0.790)",
+        "macro_ap (0.6608 < 0.675)",
+        "macro_local64_auc (0.7781 < 0.782)",
+        "native_local64_auc (0.7456 < 0.765)",
+        "native_macro_auc (0.7378 < 0.755)",
+        "mean_D_gain (0.0648 < 0.065)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8393,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.8048,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7132,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6953,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6609,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7366,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8651,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8215,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.829,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8552,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7851,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7553,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.7821,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66077,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77812,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.74557,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.7378,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.75883,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06476,
+          "floor": 0.065,
+          "passed": false
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_20_40_25_15",
+    "weights_R6_R9C_R9G_8b": [
+      0.2,
+      0.4,
+      0.25,
+      0.15
+    ],
+    "macro_auc": 0.7820999999999999,
+    "macro_ap": 0.6605833333333334,
+    "macro_local64_auc": 0.7777166666666667,
+    "native_macro_auc": 0.7370333333333333,
+    "native_local64_auc": 0.7445333333333334,
+    "mean_CP": 1.764333333333333,
+    "mean_D_gain": 0.06523,
+    "per_target_auc": {
+      "nat864_0009B": 0.8388,
+      "nat936_0814": 0.713,
+      "blind864_0306B": 0.6593,
+      "curL2_0009B": 0.8657,
+      "curL2_0814": 0.8295,
+      "curNat936_w044": 0.7863
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.8038,
+      "nat936_0814": 0.6949,
+      "blind864_0306B": 0.7349,
+      "curL2_0009B": 0.8212,
+      "curL2_0814": 0.8557,
+      "curNat936_w044": 0.7558
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 6,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8388 < 0.850)",
+        "nat864_0009B.l64 (0.8038 < 0.818)",
+        "nat936_0814.auc (0.7130 < 0.720)",
+        "nat936_0814.l64 (0.6949 < 0.705)",
+        "blind864_0306B.auc (0.6593 < 0.690)",
+        "blind864_0306B.l64 (0.7349 < 0.760)",
+        "curL2_0814.auc (0.8295 < 0.835)",
+        "curNat936_w044.auc (0.7863 < 0.790)",
+        "macro_auc (0.7821 < 0.790)",
+        "macro_ap (0.6606 < 0.675)",
+        "macro_local64_auc (0.7777 < 0.782)",
+        "native_local64_auc (0.7445 < 0.765)",
+        "native_macro_auc (0.7370 < 0.755)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8388,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.8038,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.713,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6949,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6593,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7349,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8657,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8212,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8295,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8557,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7863,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7558,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.7821,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66058,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77772,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.74453,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.73703,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.76433,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06523,
+          "floor": 0.065,
+          "passed": true
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_30_25_30_15",
+    "weights_R6_R9C_R9G_8b": [
+      0.3,
+      0.25,
+      0.3,
+      0.15
+    ],
+    "macro_auc": 0.7823500000000001,
+    "macro_ap": 0.6610333333333333,
+    "macro_local64_auc": 0.7778166666666667,
+    "native_macro_auc": 0.7366333333333334,
+    "native_local64_auc": 0.7440666666666665,
+    "mean_CP": 1.7553333333333334,
+    "mean_D_gain": 0.06491666666666666,
+    "per_target_auc": {
+      "nat864_0009B": 0.8384,
+      "nat936_0814": 0.7128,
+      "blind864_0306B": 0.6587,
+      "curL2_0009B": 0.8662,
+      "curL2_0814": 0.8311,
+      "curNat936_w044": 0.7869
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.804,
+      "nat936_0814": 0.6935,
+      "blind864_0306B": 0.7347,
+      "curL2_0009B": 0.8218,
+      "curL2_0814": 0.8568,
+      "curNat936_w044": 0.7561
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 5,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8384 < 0.850)",
+        "nat864_0009B.l64 (0.8040 < 0.818)",
+        "nat936_0814.auc (0.7128 < 0.720)",
+        "nat936_0814.l64 (0.6935 < 0.705)",
+        "blind864_0306B.auc (0.6587 < 0.690)",
+        "blind864_0306B.l64 (0.7347 < 0.760)",
+        "curL2_0814.auc (0.8311 < 0.835)",
+        "curNat936_w044.auc (0.7869 < 0.790)",
+        "macro_auc (0.7824 < 0.790)",
+        "macro_ap (0.6610 < 0.675)",
+        "macro_local64_auc (0.7778 < 0.782)",
+        "native_local64_auc (0.7441 < 0.765)",
+        "native_macro_auc (0.7366 < 0.755)",
+        "mean_D_gain (0.0649 < 0.065)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8384,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.804,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7128,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6935,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6587,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7347,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8662,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8218,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8311,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8568,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7869,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7561,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78235,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66103,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77782,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.74407,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.73663,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.75533,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06492,
+          "floor": 0.065,
+          "passed": false
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_25_30_30_15",
+    "weights_R6_R9C_R9G_8b": [
+      0.25,
+      0.3,
+      0.3,
+      0.15
+    ],
+    "macro_auc": 0.7822833333333334,
+    "macro_ap": 0.6608166666666667,
+    "macro_local64_auc": 0.7773666666666667,
+    "native_macro_auc": 0.7358333333333333,
+    "native_local64_auc": 0.743,
+    "mean_CP": 1.7606666666666666,
+    "mean_D_gain": 0.06538166666666667,
+    "per_target_auc": {
+      "nat864_0009B": 0.8378,
+      "nat936_0814": 0.7126,
+      "blind864_0306B": 0.6571,
+      "curL2_0009B": 0.8667,
+      "curL2_0814": 0.8315,
+      "curNat936_w044": 0.788
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.803,
+      "nat936_0814": 0.6931,
+      "blind864_0306B": 0.7329,
+      "curL2_0009B": 0.8215,
+      "curL2_0814": 0.8572,
+      "curNat936_w044": 0.7565
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 6,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8378 < 0.850)",
+        "nat864_0009B.l64 (0.8030 < 0.818)",
+        "nat936_0814.auc (0.7126 < 0.720)",
+        "nat936_0814.l64 (0.6931 < 0.705)",
+        "blind864_0306B.auc (0.6571 < 0.690)",
+        "blind864_0306B.l64 (0.7329 < 0.760)",
+        "curL2_0814.auc (0.8315 < 0.835)",
+        "curNat936_w044.auc (0.7880 < 0.790)",
+        "macro_auc (0.7823 < 0.790)",
+        "macro_ap (0.6608 < 0.675)",
+        "macro_local64_auc (0.7774 < 0.782)",
+        "native_local64_auc (0.7430 < 0.765)",
+        "native_macro_auc (0.7358 < 0.755)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8378,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.803,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7126,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6931,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6571,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7329,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8667,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8215,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8315,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8572,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.788,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7565,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78228,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66082,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77737,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.743,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.73583,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.76067,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06538,
+          "floor": 0.065,
+          "passed": true
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_20_35_30_15",
+    "weights_R6_R9C_R9G_8b": [
+      0.2,
+      0.35,
+      0.3,
+      0.15
+    ],
+    "macro_auc": 0.7822499999999999,
+    "macro_ap": 0.6605833333333333,
+    "macro_local64_auc": 0.7769333333333334,
+    "native_macro_auc": 0.7350666666666666,
+    "native_local64_auc": 0.7419333333333333,
+    "mean_CP": 1.7658333333333331,
+    "mean_D_gain": 0.065845,
+    "per_target_auc": {
+      "nat864_0009B": 0.8373,
+      "nat936_0814": 0.7124,
+      "blind864_0306B": 0.6555,
+      "curL2_0009B": 0.8673,
+      "curL2_0814": 0.832,
+      "curNat936_w044": 0.789
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.802,
+      "nat936_0814": 0.6926,
+      "blind864_0306B": 0.7312,
+      "curL2_0009B": 0.8212,
+      "curL2_0814": 0.8577,
+      "curNat936_w044": 0.7569
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 6,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8373 < 0.850)",
+        "nat864_0009B.l64 (0.8020 < 0.818)",
+        "nat936_0814.auc (0.7124 < 0.720)",
+        "nat936_0814.l64 (0.6926 < 0.705)",
+        "blind864_0306B.auc (0.6555 < 0.690)",
+        "blind864_0306B.l64 (0.7312 < 0.760)",
+        "curL2_0814.auc (0.8320 < 0.835)",
+        "curNat936_w044.auc (0.7890 < 0.790)",
+        "macro_auc (0.7822 < 0.790)",
+        "macro_ap (0.6606 < 0.675)",
+        "macro_local64_auc (0.7769 < 0.782)",
+        "native_local64_auc (0.7419 < 0.765)",
+        "native_macro_auc (0.7351 < 0.755)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8373,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.802,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7124,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6926,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6555,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7312,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8673,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8212,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.832,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8577,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.789,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7569,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78225,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66058,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77693,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.74193,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.73507,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.76583,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06585,
+          "floor": 0.065,
+          "passed": true
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_35_30_20_15",
+    "weights_R6_R9C_R9G_8b": [
+      0.35,
+      0.3,
+      0.2,
+      0.15
+    ],
+    "macro_auc": 0.78165,
+    "macro_ap": 0.6606666666666666,
+    "macro_local64_auc": 0.7795166666666665,
+    "native_macro_auc": 0.7412666666666667,
+    "native_local64_auc": 0.7501000000000001,
+    "mean_CP": 1.7461666666666666,
+    "mean_D_gain": 0.06322166666666668,
+    "per_target_auc": {
+      "nat864_0009B": 0.8418,
+      "nat936_0814": 0.714,
+      "blind864_0306B": 0.668,
+      "curL2_0009B": 0.8621,
+      "curL2_0814": 0.8251,
+      "curNat936_w044": 0.7789
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.8084,
+      "nat936_0814": 0.6985,
+      "blind864_0306B": 0.7434,
+      "curL2_0009B": 0.8219,
+      "curL2_0814": 0.8518,
+      "curNat936_w044": 0.7531
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 5,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8418 < 0.850)",
+        "nat864_0009B.l64 (0.8084 < 0.818)",
+        "nat936_0814.auc (0.7140 < 0.720)",
+        "nat936_0814.l64 (0.6985 < 0.705)",
+        "blind864_0306B.auc (0.6680 < 0.690)",
+        "blind864_0306B.l64 (0.7434 < 0.760)",
+        "curL2_0814.auc (0.8251 < 0.835)",
+        "curNat936_w044.auc (0.7789 < 0.790)",
+        "macro_auc (0.7816 < 0.790)",
+        "macro_ap (0.6607 < 0.675)",
+        "macro_local64_auc (0.7795 < 0.782)",
+        "native_local64_auc (0.7501 < 0.765)",
+        "native_macro_auc (0.7413 < 0.755)",
+        "mean_D_gain (0.0632 < 0.065)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8418,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.8084,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.714,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6985,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.668,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7434,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8621,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8219,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8251,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8518,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7789,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7531,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78165,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66067,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77952,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.7501,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.74127,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.74617,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06322,
+          "floor": 0.065,
+          "passed": false
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_30_35_20_15",
+    "weights_R6_R9C_R9G_8b": [
+      0.3,
+      0.35,
+      0.2,
+      0.15
+    ],
+    "macro_auc": 0.7817166666666666,
+    "macro_ap": 0.6606000000000001,
+    "macro_local64_auc": 0.7791833333333334,
+    "native_macro_auc": 0.7404999999999999,
+    "native_local64_auc": 0.7491333333333334,
+    "mean_CP": 1.7514999999999998,
+    "mean_D_gain": 0.06368333333333334,
+    "per_target_auc": {
+      "nat864_0009B": 0.8413,
+      "nat936_0814": 0.7138,
+      "blind864_0306B": 0.6664,
+      "curL2_0009B": 0.8627,
+      "curL2_0814": 0.8257,
+      "curNat936_w044": 0.7804
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.8075,
+      "nat936_0814": 0.6981,
+      "blind864_0306B": 0.7418,
+      "curL2_0009B": 0.8217,
+      "curL2_0814": 0.8524,
+      "curNat936_w044": 0.7536
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 5,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8413 < 0.850)",
+        "nat864_0009B.l64 (0.8075 < 0.818)",
+        "nat936_0814.auc (0.7138 < 0.720)",
+        "nat936_0814.l64 (0.6981 < 0.705)",
+        "blind864_0306B.auc (0.6664 < 0.690)",
+        "blind864_0306B.l64 (0.7418 < 0.760)",
+        "curL2_0814.auc (0.8257 < 0.835)",
+        "curNat936_w044.auc (0.7804 < 0.790)",
+        "macro_auc (0.7817 < 0.790)",
+        "macro_ap (0.6606 < 0.675)",
+        "macro_local64_auc (0.7792 < 0.782)",
+        "native_local64_auc (0.7491 < 0.765)",
+        "native_macro_auc (0.7405 < 0.755)",
+        "mean_D_gain (0.0637 < 0.065)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8413,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.8075,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7138,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6981,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6664,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7418,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8627,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8217,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8257,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8524,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7804,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7536,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78172,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.6606,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77918,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.74913,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.7405,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.7515,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06368,
+          "floor": 0.065,
+          "passed": false
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_40_25_20_15",
+    "weights_R6_R9C_R9G_8b": [
+      0.4,
+      0.25,
+      0.2,
+      0.15
+    ],
+    "macro_auc": 0.7815500000000001,
+    "macro_ap": 0.6607,
+    "macro_local64_auc": 0.7798833333333333,
+    "native_macro_auc": 0.742,
+    "native_local64_auc": 0.7511333333333333,
+    "mean_CP": 1.7406666666666666,
+    "mean_D_gain": 0.06275666666666667,
+    "per_target_auc": {
+      "nat864_0009B": 0.8423,
+      "nat936_0814": 0.7141,
+      "blind864_0306B": 0.6696,
+      "curL2_0009B": 0.8614,
+      "curL2_0814": 0.8245,
+      "curNat936_w044": 0.7774
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.8094,
+      "nat936_0814": 0.699,
+      "blind864_0306B": 0.745,
+      "curL2_0009B": 0.8221,
+      "curL2_0814": 0.8512,
+      "curNat936_w044": 0.7526
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 5,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8423 < 0.850)",
+        "nat864_0009B.l64 (0.8094 < 0.818)",
+        "nat936_0814.auc (0.7141 < 0.720)",
+        "nat936_0814.l64 (0.6990 < 0.705)",
+        "blind864_0306B.auc (0.6696 < 0.690)",
+        "blind864_0306B.l64 (0.7450 < 0.760)",
+        "curL2_0814.auc (0.8245 < 0.835)",
+        "curNat936_w044.auc (0.7774 < 0.790)",
+        "macro_auc (0.7816 < 0.790)",
+        "macro_ap (0.6607 < 0.675)",
+        "macro_local64_auc (0.7799 < 0.782)",
+        "native_local64_auc (0.7511 < 0.765)",
+        "native_macro_auc (0.7420 < 0.755)",
+        "mean_D_gain (0.0628 < 0.065)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8423,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.8094,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7141,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.699,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6696,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.745,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8614,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8221,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8245,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8512,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7774,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7526,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78155,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.6607,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77988,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.75113,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.742,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.74067,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06276,
+          "floor": 0.065,
+          "passed": false
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_30_25_25_20",
+    "weights_R6_R9C_R9G_8b": [
+      0.3,
+      0.25,
+      0.25,
+      0.2
+    ],
+    "macro_auc": 0.7812666666666667,
+    "macro_ap": 0.66155,
+    "macro_local64_auc": 0.77795,
+    "native_macro_auc": 0.7385666666666667,
+    "native_local64_auc": 0.7469333333333333,
+    "mean_CP": 1.7923333333333333,
+    "mean_D_gain": 0.06599833333333334,
+    "per_target_auc": {
+      "nat864_0009B": 0.8404,
+      "nat936_0814": 0.7064,
+      "blind864_0306B": 0.6689,
+      "curL2_0009B": 0.8728,
+      "curL2_0814": 0.8295,
+      "curNat936_w044": 0.7696
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.8091,
+      "nat936_0814": 0.6919,
+      "blind864_0306B": 0.7398,
+      "curL2_0009B": 0.8261,
+      "curL2_0814": 0.8531,
+      "curNat936_w044": 0.7477
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 6,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8404 < 0.850)",
+        "nat864_0009B.l64 (0.8091 < 0.818)",
+        "nat936_0814.auc (0.7064 < 0.720)",
+        "nat936_0814.l64 (0.6919 < 0.705)",
+        "blind864_0306B.auc (0.6689 < 0.690)",
+        "blind864_0306B.l64 (0.7398 < 0.760)",
+        "curL2_0814.auc (0.8295 < 0.835)",
+        "curNat936_w044.auc (0.7696 < 0.790)",
+        "macro_auc (0.7813 < 0.790)",
+        "macro_ap (0.6615 < 0.675)",
+        "macro_local64_auc (0.7780 < 0.782)",
+        "native_local64_auc (0.7469 < 0.765)",
+        "native_macro_auc (0.7386 < 0.755)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8404,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.8091,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7064,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6919,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6689,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7398,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8728,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8261,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8295,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8531,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7696,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7477,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78127,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66155,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77795,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.74693,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.73857,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.79233,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.066,
+          "floor": 0.065,
+          "passed": true
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_35_25_20_20",
+    "weights_R6_R9C_R9G_8b": [
+      0.35,
+      0.25,
+      0.2,
+      0.2
+    ],
+    "macro_auc": 0.7805,
+    "macro_ap": 0.6610666666666667,
+    "macro_local64_auc": 0.7786666666666667,
+    "native_macro_auc": 0.7411,
+    "native_local64_auc": 0.7501666666666668,
+    "mean_CP": 1.7858333333333334,
+    "mean_D_gain": 0.06491333333333332,
+    "per_target_auc": {
+      "nat864_0009B": 0.8424,
+      "nat936_0814": 0.7064,
+      "blind864_0306B": 0.6745,
+      "curL2_0009B": 0.8706,
+      "curL2_0814": 0.826,
+      "curNat936_w044": 0.7631
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.8117,
+      "nat936_0814": 0.694,
+      "blind864_0306B": 0.7448,
+      "curL2_0009B": 0.8261,
+      "curL2_0814": 0.8498,
+      "curNat936_w044": 0.7456
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 5,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8424 < 0.850)",
+        "nat864_0009B.l64 (0.8117 < 0.818)",
+        "nat936_0814.auc (0.7064 < 0.720)",
+        "nat936_0814.l64 (0.6940 < 0.705)",
+        "blind864_0306B.auc (0.6745 < 0.690)",
+        "blind864_0306B.l64 (0.7448 < 0.760)",
+        "curL2_0814.auc (0.8260 < 0.835)",
+        "curNat936_w044.auc (0.7631 < 0.790)",
+        "macro_auc (0.7805 < 0.790)",
+        "macro_ap (0.6611 < 0.675)",
+        "macro_local64_auc (0.7787 < 0.782)",
+        "native_local64_auc (0.7502 < 0.765)",
+        "native_macro_auc (0.7411 < 0.755)",
+        "mean_D_gain (0.0649 < 0.065)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8424,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.8117,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7064,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.694,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6745,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7448,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8706,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8261,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.826,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8498,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7631,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7456,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.7805,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66107,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77867,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.75017,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.7411,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.78583,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06491,
+          "floor": 0.065,
+          "passed": false
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_25_35_20_20",
+    "weights_R6_R9C_R9G_8b": [
+      0.25,
+      0.35,
+      0.2,
+      0.2
+    ],
+    "macro_auc": 0.7808,
+    "macro_ap": 0.6610166666666667,
+    "macro_local64_auc": 0.7780499999999999,
+    "native_macro_auc": 0.7396666666666668,
+    "native_local64_auc": 0.7482333333333333,
+    "mean_CP": 1.7965,
+    "mean_D_gain": 0.06584666666666666,
+    "per_target_auc": {
+      "nat864_0009B": 0.8414,
+      "nat936_0814": 0.7064,
+      "blind864_0306B": 0.6712,
+      "curL2_0009B": 0.8718,
+      "curL2_0814": 0.8273,
+      "curNat936_w044": 0.7667
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.8098,
+      "nat936_0814": 0.6933,
+      "blind864_0306B": 0.7416,
+      "curL2_0009B": 0.8257,
+      "curL2_0814": 0.8512,
+      "curNat936_w044": 0.7467
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 6,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8414 < 0.850)",
+        "nat864_0009B.l64 (0.8098 < 0.818)",
+        "nat936_0814.auc (0.7064 < 0.720)",
+        "nat936_0814.l64 (0.6933 < 0.705)",
+        "blind864_0306B.auc (0.6712 < 0.690)",
+        "blind864_0306B.l64 (0.7416 < 0.760)",
+        "curL2_0814.auc (0.8273 < 0.835)",
+        "curNat936_w044.auc (0.7667 < 0.790)",
+        "macro_auc (0.7808 < 0.790)",
+        "macro_ap (0.6610 < 0.675)",
+        "macro_local64_auc (0.7780 < 0.782)",
+        "native_local64_auc (0.7482 < 0.765)",
+        "native_macro_auc (0.7397 < 0.755)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8414,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.8098,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7064,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6933,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6712,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7416,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8718,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8257,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8273,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8512,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7667,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7467,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.7808,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66102,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77805,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.74823,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.73967,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.7965,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06585,
+          "floor": 0.065,
+          "passed": true
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_30_30_20_20",
+    "weights_R6_R9C_R9G_8b": [
+      0.3,
+      0.3,
+      0.2,
+      0.2
+    ],
+    "macro_auc": 0.7806666666666667,
+    "macro_ap": 0.6610333333333334,
+    "macro_local64_auc": 0.7783833333333333,
+    "native_macro_auc": 0.7404000000000001,
+    "native_local64_auc": 0.7492333333333333,
+    "mean_CP": 1.7913333333333334,
+    "mean_D_gain": 0.06537833333333333,
+    "per_target_auc": {
+      "nat864_0009B": 0.8419,
+      "nat936_0814": 0.7064,
+      "blind864_0306B": 0.6729,
+      "curL2_0009B": 0.8712,
+      "curL2_0814": 0.8267,
+      "curNat936_w044": 0.7649
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.8108,
+      "nat936_0814": 0.6937,
+      "blind864_0306B": 0.7432,
+      "curL2_0009B": 0.8259,
+      "curL2_0814": 0.8505,
+      "curNat936_w044": 0.7462
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 6,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8419 < 0.850)",
+        "nat864_0009B.l64 (0.8108 < 0.818)",
+        "nat936_0814.auc (0.7064 < 0.720)",
+        "nat936_0814.l64 (0.6937 < 0.705)",
+        "blind864_0306B.auc (0.6729 < 0.690)",
+        "blind864_0306B.l64 (0.7432 < 0.760)",
+        "curL2_0814.auc (0.8267 < 0.835)",
+        "curNat936_w044.auc (0.7649 < 0.790)",
+        "macro_auc (0.7807 < 0.790)",
+        "macro_ap (0.6610 < 0.675)",
+        "macro_local64_auc (0.7784 < 0.782)",
+        "native_local64_auc (0.7492 < 0.765)",
+        "native_macro_auc (0.7404 < 0.755)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8419,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.8108,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7064,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6937,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6729,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7432,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8712,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8259,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8267,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8505,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7649,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7462,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78067,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66103,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77838,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.74923,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.7404,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.79133,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06538,
+          "floor": 0.065,
+          "passed": true
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_35_20_25_20",
+    "weights_R6_R9C_R9G_8b": [
+      0.35,
+      0.2,
+      0.25,
+      0.2
+    ],
+    "macro_auc": 0.7811666666666667,
+    "macro_ap": 0.6616333333333332,
+    "macro_local64_auc": 0.7782333333333334,
+    "native_macro_auc": 0.7392666666666666,
+    "native_local64_auc": 0.7478666666666666,
+    "mean_CP": 1.7873333333333334,
+    "mean_D_gain": 0.06553833333333334,
+    "per_target_auc": {
+      "nat864_0009B": 0.8409,
+      "nat936_0814": 0.7064,
+      "blind864_0306B": 0.6705,
+      "curL2_0009B": 0.8723,
+      "curL2_0814": 0.8289,
+      "curNat936_w044": 0.768
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.81,
+      "nat936_0814": 0.6922,
+      "blind864_0306B": 0.7414,
+      "curL2_0009B": 0.8263,
+      "curL2_0814": 0.8524,
+      "curNat936_w044": 0.7471
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 6,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8409 < 0.850)",
+        "nat864_0009B.l64 (0.8100 < 0.818)",
+        "nat936_0814.auc (0.7064 < 0.720)",
+        "nat936_0814.l64 (0.6922 < 0.705)",
+        "blind864_0306B.auc (0.6705 < 0.690)",
+        "blind864_0306B.l64 (0.7414 < 0.760)",
+        "curL2_0814.auc (0.8289 < 0.835)",
+        "curNat936_w044.auc (0.7680 < 0.790)",
+        "macro_auc (0.7812 < 0.790)",
+        "macro_ap (0.6616 < 0.675)",
+        "macro_local64_auc (0.7782 < 0.782)",
+        "native_local64_auc (0.7479 < 0.765)",
+        "native_macro_auc (0.7393 < 0.755)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8409,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.81,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7064,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6922,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6705,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7414,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8723,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8263,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8289,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8524,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.768,
+          "floor": 0.79,
+          "passed": false
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7471,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78117,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66163,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77823,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.74787,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.73927,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.78733,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06554,
+          "floor": 0.065,
+          "passed": true
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_25_30_33_12",
+    "weights_R6_R9C_R9G_8b": [
+      0.25,
+      0.3,
+      0.33,
+      0.12
+    ],
+    "macro_auc": 0.7820666666666667,
+    "macro_ap": 0.6597999999999999,
+    "macro_local64_auc": 0.7767166666666666,
+    "native_macro_auc": 0.734,
+    "native_local64_auc": 0.7405666666666666,
+    "mean_CP": 1.7385000000000002,
+    "mean_D_gain": 0.06473666666666666,
+    "per_target_auc": {
+      "nat864_0009B": 0.8362,
+      "nat936_0814": 0.7151,
+      "blind864_0306B": 0.6507,
+      "curL2_0009B": 0.8621,
+      "curL2_0814": 0.8321,
+      "curNat936_w044": 0.7962
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.7996,
+      "nat936_0814": 0.693,
+      "blind864_0306B": 0.7291,
+      "curL2_0009B": 0.818,
+      "curL2_0814": 0.8587,
+      "curNat936_w044": 0.7619
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 6,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8362 < 0.850)",
+        "nat864_0009B.l64 (0.7996 < 0.818)",
+        "nat936_0814.auc (0.7151 < 0.720)",
+        "nat936_0814.l64 (0.6930 < 0.705)",
+        "blind864_0306B.auc (0.6507 < 0.690)",
+        "blind864_0306B.l64 (0.7291 < 0.760)",
+        "curL2_0814.auc (0.8321 < 0.835)",
+        "macro_auc (0.7821 < 0.790)",
+        "macro_ap (0.6598 < 0.675)",
+        "macro_local64_auc (0.7767 < 0.782)",
+        "native_local64_auc (0.7406 < 0.765)",
+        "native_macro_auc (0.7340 < 0.755)",
+        "mean_D_gain (0.0647 < 0.065)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8362,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.7996,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7151,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.693,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6507,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7291,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8621,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.818,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8321,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8587,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7962,
+          "floor": 0.79,
+          "passed": true
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7619,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78207,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.6598,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77672,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.74057,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.734,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.7385,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06474,
+          "floor": 0.065,
+          "passed": false
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_30_30_28_12",
+    "weights_R6_R9C_R9G_8b": [
+      0.3,
+      0.3,
+      0.28,
+      0.12
+    ],
+    "macro_auc": 0.7821333333333333,
+    "macro_ap": 0.6601666666666667,
+    "macro_local64_auc": 0.7780333333333335,
+    "native_macro_auc": 0.7368333333333333,
+    "native_local64_auc": 0.7443333333333334,
+    "mean_CP": 1.7309999999999999,
+    "mean_D_gain": 0.06365000000000001,
+    "per_target_auc": {
+      "nat864_0009B": 0.8383,
+      "nat936_0814": 0.7163,
+      "blind864_0306B": 0.6559,
+      "curL2_0009B": 0.8598,
+      "curL2_0814": 0.8292,
+      "curNat936_w044": 0.7933
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.8024,
+      "nat936_0814": 0.696,
+      "blind864_0306B": 0.7346,
+      "curL2_0009B": 0.8183,
+      "curL2_0814": 0.8565,
+      "curNat936_w044": 0.7604
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 5,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8383 < 0.850)",
+        "nat864_0009B.l64 (0.8024 < 0.818)",
+        "nat936_0814.auc (0.7163 < 0.720)",
+        "nat936_0814.l64 (0.6960 < 0.705)",
+        "blind864_0306B.auc (0.6559 < 0.690)",
+        "blind864_0306B.l64 (0.7346 < 0.760)",
+        "curL2_0009B.auc (0.8598 < 0.860)",
+        "curL2_0814.auc (0.8292 < 0.835)",
+        "macro_auc (0.7821 < 0.790)",
+        "macro_ap (0.6602 < 0.675)",
+        "macro_local64_auc (0.7780 < 0.782)",
+        "native_local64_auc (0.7443 < 0.765)",
+        "native_macro_auc (0.7368 < 0.755)",
+        "mean_D_gain (0.0637 < 0.065)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8383,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.8024,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7163,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.696,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6559,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7346,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8598,
+          "floor": 0.86,
+          "passed": false
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8183,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8292,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8565,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7933,
+          "floor": 0.79,
+          "passed": true
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7604,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78213,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66017,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77803,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.74433,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.73683,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.731,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.06365,
+          "floor": 0.065,
+          "passed": false
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_30_28_30_12",
+    "weights_R6_R9C_R9G_8b": [
+      0.3,
+      0.28,
+      0.3,
+      0.12
+    ],
+    "macro_auc": 0.78215,
+    "macro_ap": 0.6601333333333333,
+    "macro_local64_auc": 0.7777166666666666,
+    "native_macro_auc": 0.7359999999999999,
+    "native_local64_auc": 0.7432666666666666,
+    "mean_CP": 1.7316666666666667,
+    "mean_D_gain": 0.06389666666666667,
+    "per_target_auc": {
+      "nat864_0009B": 0.8377,
+      "nat936_0814": 0.7159,
+      "blind864_0306B": 0.6544,
+      "curL2_0009B": 0.8605,
+      "curL2_0814": 0.8302,
+      "curNat936_w044": 0.7942
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.8017,
+      "nat936_0814": 0.695,
+      "blind864_0306B": 0.7331,
+      "curL2_0009B": 0.8183,
+      "curL2_0814": 0.8573,
+      "curNat936_w044": 0.7609
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 6,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8377 < 0.850)",
+        "nat864_0009B.l64 (0.8017 < 0.818)",
+        "nat936_0814.auc (0.7159 < 0.720)",
+        "nat936_0814.l64 (0.6950 < 0.705)",
+        "blind864_0306B.auc (0.6544 < 0.690)",
+        "blind864_0306B.l64 (0.7331 < 0.760)",
+        "curL2_0814.auc (0.8302 < 0.835)",
+        "macro_auc (0.7822 < 0.790)",
+        "macro_ap (0.6601 < 0.675)",
+        "macro_local64_auc (0.7777 < 0.782)",
+        "native_local64_auc (0.7433 < 0.765)",
+        "native_macro_auc (0.7360 < 0.755)",
+        "mean_D_gain (0.0639 < 0.065)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8377,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.8017,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7159,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.695,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6544,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7331,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8605,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8183,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8302,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8573,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.7942,
+          "floor": 0.79,
+          "passed": true
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7609,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78215,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.66013,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.77772,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.74327,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.736,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.73167,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.0639,
+          "floor": 0.065,
+          "passed": false
+        }
+      }
+    }
+  },
+  {
+    "config_key": "4M_20_35_33_12",
+    "weights_R6_R9C_R9G_8b": [
+      0.2,
+      0.35,
+      0.33,
+      0.12
+    ],
+    "macro_auc": 0.7819333333333334,
+    "macro_ap": 0.6595333333333333,
+    "macro_local64_auc": 0.7762000000000001,
+    "native_macro_auc": 0.7331666666666666,
+    "native_local64_auc": 0.7394333333333334,
+    "mean_CP": 1.7438333333333336,
+    "mean_D_gain": 0.06519833333333334,
+    "per_target_auc": {
+      "nat864_0009B": 0.8356,
+      "nat936_0814": 0.7148,
+      "blind864_0306B": 0.6491,
+      "curL2_0009B": 0.8626,
+      "curL2_0814": 0.8325,
+      "curNat936_w044": 0.797
+    },
+    "per_target_local64": {
+      "nat864_0009B": 0.7986,
+      "nat936_0814": 0.6924,
+      "blind864_0306B": 0.7273,
+      "curL2_0009B": 0.8176,
+      "curL2_0814": 0.8591,
+      "curNat936_w044": 0.7622
+    },
+    "go_gate": {
+      "passed": false,
+      "passed_count": 7,
+      "total_checks": 19,
+      "failed_checks": [
+        "nat864_0009B.auc (0.8356 < 0.850)",
+        "nat864_0009B.l64 (0.7986 < 0.818)",
+        "nat936_0814.auc (0.7148 < 0.720)",
+        "nat936_0814.l64 (0.6924 < 0.705)",
+        "blind864_0306B.auc (0.6491 < 0.690)",
+        "blind864_0306B.l64 (0.7273 < 0.760)",
+        "curL2_0814.auc (0.8325 < 0.835)",
+        "macro_auc (0.7819 < 0.790)",
+        "macro_ap (0.6595 < 0.675)",
+        "macro_local64_auc (0.7762 < 0.782)",
+        "native_local64_auc (0.7394 < 0.765)",
+        "native_macro_auc (0.7332 < 0.755)"
+      ],
+      "checks": {
+        "nat864_0009B.auc": {
+          "value": 0.8356,
+          "floor": 0.85,
+          "passed": false
+        },
+        "nat864_0009B.l64": {
+          "value": 0.7986,
+          "floor": 0.818,
+          "passed": false
+        },
+        "nat936_0814.auc": {
+          "value": 0.7148,
+          "floor": 0.72,
+          "passed": false
+        },
+        "nat936_0814.l64": {
+          "value": 0.6924,
+          "floor": 0.705,
+          "passed": false
+        },
+        "blind864_0306B.auc": {
+          "value": 0.6491,
+          "floor": 0.69,
+          "passed": false
+        },
+        "blind864_0306B.l64": {
+          "value": 0.7273,
+          "floor": 0.76,
+          "passed": false
+        },
+        "curL2_0009B.auc": {
+          "value": 0.8626,
+          "floor": 0.86,
+          "passed": true
+        },
+        "curL2_0009B.l64": {
+          "value": 0.8176,
+          "floor": 0.817,
+          "passed": true
+        },
+        "curL2_0814.auc": {
+          "value": 0.8325,
+          "floor": 0.835,
+          "passed": false
+        },
+        "curL2_0814.l64": {
+          "value": 0.8591,
+          "floor": 0.847,
+          "passed": true
+        },
+        "curNat936_w044.auc": {
+          "value": 0.797,
+          "floor": 0.79,
+          "passed": true
+        },
+        "curNat936_w044.l64": {
+          "value": 0.7622,
+          "floor": 0.74,
+          "passed": true
+        },
+        "macro_auc": {
+          "value": 0.78193,
+          "floor": 0.79,
+          "passed": false
+        },
+        "macro_ap": {
+          "value": 0.65953,
+          "floor": 0.675,
+          "passed": false
+        },
+        "macro_local64_auc": {
+          "value": 0.7762,
+          "floor": 0.782,
+          "passed": false
+        },
+        "native_local64_auc": {
+          "value": 0.73943,
+          "floor": 0.765,
+          "passed": false
+        },
+        "native_macro_auc": {
+          "value": 0.73317,
+          "floor": 0.755,
+          "passed": false
+        },
+        "mean_CP": {
+          "value": 1.74383,
+          "floor": 1.7,
+          "passed": true
+        },
+        "mean_D_gain": {
+          "value": 0.0652,
+          "floor": 0.065,
+          "passed": true
+        }
+      }
+    }
+  }
+]

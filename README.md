@@ -1,10 +1,10 @@
 # 3D-Ink-data — Vesuvius Challenge · 3D Ink Detection Prize
 
-Zero-leakage volumetric dataset builder, audited coordinate ledgers (**11,573 cubes, 0 violations**), **Heterogeneous Dual-Backbone `DINOVOL-305k v2` (4-skip) + `DINOVOL-640k v3` (3-skip) + Preserved `PointDenseHead` 3D FPN-UNet**, and rule-compliant whole-volume / z-ROI 3D inference pipeline for the **Vesuvius Challenge · 3D Ink Detection Prize** (deadline: **2027-01-10 23:59 PT**).
+Zero-leakage volumetric dataset builder, audited coordinate ledgers (**15,397 cubes across 11 ledgers, 0 violations**), **Heterogeneous Dual-Backbone `DINOVOL-305k v2` (4-skip) + `DINOVOL-640k v3` (3-skip) + Preserved `PointDenseHead` 3D FPN-UNet** enhanced with **Round 9 Stage 3 `ATLAS-15k@fabd0c5` multi-scroll generalization**, and rule-compliant whole-volume / z-ROI 3D inference pipeline for the **Vesuvius Challenge · 3D Ink Detection Prize** (deadline: **2027-01-10 23:59 PT**).
 
-> **Official Submission Dossier & Frozen Weights:** See **[`SUBMISSION.md`](SUBMISSION.md)** and GitHub Release **[`v1.0-submission`](https://github.com/GiantAxeWhy/3D-Ink-data/releases/tag/v1.0-submission)** for the full methodology write-up, complete per-volume training coordinate disclosures, SHA-256 checksums, and one-command organizer inference (`scripts/run_submission_infer.py`).
+> **Official Submission Dossier & Frozen Weights:** See **[`SUBMISSION.md`](SUBMISSION.md)** and GitHub Release **[`v1.1-submission`](https://github.com/GiantAxeWhy/3D-Ink-data/releases/tag/v1.1-submission)** *(latest — Round 9 Stage 3 ATLAS blind-scroll champion, with initial baseline [`v1.0-submission`](https://github.com/GiantAxeWhy/3D-Ink-data/releases/tag/v1.0-submission) preserved intact)* for the full methodology write-up, complete per-volume training coordinate disclosures, SHA-256 checksums, and one-command organizer inference (`scripts/run_submission_infer.py`).
 
-> **Zero-Leakage Guarantee:** Every training cube is streamed strictly from non-Grand-Prize scrolls and programmatically audited via `ink3d-audit` against `manifests/reserved_regions.json` (**0 violations** across all **11,573** audited cubes spanning Rounds 1–8B: `v8b` 1,733 cubes, `v8` 1,699 cubes, `v7` 1,847 cubes, `v6` 1,773 cubes, `v5` 1,777 cubes, `v4` 916 cubes, `v3` 1,232 cubes, and `v1/v2` 596 cubes).
+> **Zero-Leakage Guarantee:** Every training cube is streamed strictly from non-Grand-Prize scrolls and programmatically audited via `ink3d-audit` against `manifests/reserved_regions.json` (**0 violations** across all **15,397** audited cubes spanning Rounds 1–9: `v9_combined_atlas` 1,798 cubes, `v9_atlas_cal` 276 cubes, `v9_clean` 1,750 cubes, `v8b` 1,733 cubes, `v8` 1,699 cubes, `v7` 1,847 cubes, `v6` 1,773 cubes, `v5` 1,777 cubes, `v4` 916 cubes, `v3` 1,232 cubes, and `v1/v2` 596 cubes).
 
 ---
 
@@ -15,9 +15,9 @@ Zero-leakage volumetric dataset builder, audited coordinate ledgers (**11,573 cu
 | **Input crop ≤ 2.5 mm on every axis** | Hard fail-closed validator `ink3d.compliance.validate_crop_physical_size()` (`192³` = **1.798 mm @ 9.362 µm** / **1.659 mm @ 8.640 µm**; `> 2.5 mm` raises `ComplianceError`). |
 | **No segmentation, mesh, or external context at inference** | `scripts/run_submission_infer.py` and `ink3d-infer` normalize each `192³` crop strictly from crop-local raw CT voxel statistics (`normalize_crop_for_dinovol`) and predict directly from raw 3D CT voxels. |
 | **Adjacent crop blending exception** | Overlapping adjacent tiles (`overlap=0.50`, `tile_mode=centered`, `4× TTA`) are blended exclusively via 3D separable Gaussian weighting. |
-| **Single unchanged model across all scrolls** | One frozen fixed-weight heterogeneous ensemble (`0.44 × R6 [305k v2] + 0.36 × 8r6_ft_ep05 [305k v2] + 0.20 × 8b_ep04 [640k v3]`, `surface_gate_alpha=0.0`, **preferred recto rendering slab thickness `±1.5 voxels` / `3 voxels` total centered at `d=0`**) with identical settings across every scroll volume. |
-| **Zero overlap with 13 GP reserved top-thirds** | All 13 Grand Prize volumes + `PHerc1203` `2.403 µm` sibling are strictly excluded and fail-closed in `ink3d-audit` (**0 violations** across all 8 coordinate ledgers). |
-| **Official DINOVOL exception** | Uses only explicitly whitelisted Hugging Face DINOVOL checkpoints (`scrollprize/dinovol_ps8_9.6um_101626/teacher_305k.pt` & `scrollprize/dinovol_8um_ps192_102126/teacher_step_640000.pt`). |
+| **Single unchanged model across all scrolls** | One frozen fixed-weight heterogeneous ensemble (**`v1.1-submission`**: `0.55 × R6 [305k v2] + 0.30 × R9C_ATLAS [305k v2] + 0.15 × 8b_ep04 [640k v3]`, `surface_gate_alpha=0.0`, **preferred recto rendering slab thickness `±1.5 voxels` / `3 voxels` total centered at `d=0`**) with identical settings across every scroll volume (`--release v1.0-submission` also preserved). |
+| **Zero overlap with 13 GP reserved top-thirds** | All 13 Grand Prize volumes + `PHerc1203` `2.403 µm` sibling are strictly excluded and fail-closed in `ink3d-audit` (**0 violations** across all 11 coordinate ledgers, including pinned `Qualzz20/ATLAS-15k@fabd0c5`). |
+| **Official whitelisted resources** | Uses only explicitly whitelisted Hugging Face checkpoints & datasets (`DINOVOL 305k/640k`, `Qualzz20/ATLAS-15k@fabd0c5` with `3DINK_PRIZE_ALLOWED=True`, `domenicor046/reader-v4`, `scrollprize/ink_9um`, `scrollprize/surface_m7_nnunet`). |
 | **Whole-volume & z-ROI inference + coordinate ledger** | Bounded-RAM macro-block Z-slab streaming (`scripts/run_submission_infer.py --z-range Z0 Z1`, ≤ ~2 GB host RAM on full `24k × 12k × 12k` scrolls) + full audited ledgers in `manifests/training_regions_*.json`. |
 
 ---
@@ -30,11 +30,11 @@ git clone https://github.com/GiantAxeWhy/3D-Ink-data.git
 cd 3D-Ink-data
 pip install -e ".[train,dev]"
 
-# 2. Verify all 27 unit tests & zero-leakage compliance across every coordinate ledger
+# 2. Verify all 36 unit tests & zero-leakage compliance across every coordinate ledger
 pytest -q
 for f in manifests/training_regions_*.json; do ink3d-audit --ledger "$f"; done
 
-# 3. Auto-download & SHA-256-verify the 3 frozen champion weights from Release v1.0-submission
+# 3. Auto-download & SHA-256-verify the 3 frozen champion weights from Release v1.1-submission
 python scripts/run_submission_infer.py --verify-only --pixel-size-um 9.362
 
 # 4a. Run rule-compliant 3D inference on a specific z-ROI
@@ -79,12 +79,20 @@ All machine-readable results are archived in `docs/results/round7_panel_summary.
 | Round 7 Panel Winner (`R6 \| gate=R7@0.50`) | `0.7665` | `0.7754` | `0.7613` | `0.6478` | `0.847/0.817` | `0.727/0.716` | `0.665/0.751` | `0.794/0.788` | `0.781/0.811` | `0.785/0.769` |
 | Round 8 Panel Winner (`8r6 \| gate=8b@0.50`) | `0.7681` | `0.7610` | `0.7244` | `0.6472` | `0.832/0.786` | `0.716/0.682` | `0.624/0.706` | `0.826/0.786` | `0.811/0.837` | `0.800/0.770` |
 | Round 8B `8r6_ft_ep05` Solo (`305k v2`) | `0.7586` | `0.7361` | `0.6761` | `0.6509` | `0.835/0.780` | `0.653/0.606` | `0.567/0.642` | `0.840/0.788` | **`0.848/0.850`** | **`0.809/0.750`** |
-| Round 8B Dual (`0.80 R6 + 0.20 8b_ep04`, `a=0.00`) | `0.7677` | **`0.7779`** | **`0.7657`** | `0.6513` | `0.851/0.827` | `0.703/0.702` | **`0.705/0.768`** | `0.854/0.823` | `0.800/0.823` | `0.694/0.725` |
-| **🏆 Submitted Champion (`0.44 R6 + 0.36 8r6_ft + 0.20 8b`, `a=0.00`)** | **`0.7803`** *(+5.99)* | `0.7692` | `0.7373` | **`0.6688`** | **`0.852/0.818`** | `0.692/0.666` | `0.644/0.727` | **`0.863/0.820`** | **`0.837/0.851`** | **`0.794/0.732`** |
+| Round 8B Dual (`0.80 R6 + 0.20 8b_ep04`, `a=0.00`) | `0.7677` | `0.7779` | `0.7657` | `0.6513` | `0.851/0.827` | `0.703/0.702` | `0.705/0.768` | `0.854/0.823` | `0.800/0.823` | `0.694/0.725` |
+| **Round 9 `R9C_ATLAS` Solo (`305k v2`, Stage 3 ATLAS-15k)** | **`0.7712`** *(Solo Record!)* | `0.7724` | `0.7429` | `0.6499` | `0.837/0.795` | `0.716/0.699` | `0.644/0.735` | `0.817/0.786` | `0.806/0.843` | `0.806/0.777` |
+| Preserved `v1.0-submission` (`0.44 R6 + 0.36 8r6_ft + 0.20 8b`, `a=0.00`) | **`0.7803`** | `0.7692` | `0.7373` | **`0.6688`** | `0.852/0.818` | `0.692/0.666` | `0.644/0.727` | **`0.863/0.820`** | **`0.837/0.851`** | **`0.794/0.732`** |
+| **🏆 Latest `v1.1-submission` (`0.55 R6 + 0.30 R9C_ATLAS + 0.15 8b`, `a=0.00`)** | `0.7752` | **`0.7810`** *(+1.18)* | **`0.7634`** *(+2.61)* | `0.6545` | **`0.849/0.820`** | **`0.715/0.709`** *(+2.3/+4.3)* | **`0.691/0.762`** *(+4.7/+3.5)* | `0.849/0.820` | `0.806/0.834` | `0.741/0.742` |
 
 ### B. Visual Verification on Strictly Unseen Scrolls & Official Grand Prize Reserved Top-Thirds
 
-**1. Unseen Flattened Greek Letters (Fixed-Scale `[0.0, 0.5]` Pure-3D Projections — Zero Segmentation Input)**
+**1. Unseen Blind Native & Flattened Greek Letters (Fixed-Scale `[0.0, 0.5]` Pure-3D Projections — Zero Segmentation Input)**
+
+*100% Unseen Blind Native `8.640 µm` `PHerc0306B` (`blind864_0306B` — `v1.1-submission`: **`AUC=0.691 / L64=0.762`**, `+4.7/+3.5` over `v1.0`):*
+![Round 9 Panel D blind864_0306B Fixed Scale](docs/assets/round9_panel_d_blind864_0306B_fixed_scale.png)
+
+*Unseen Native `9.362 µm` `PHerc0814` (`nat936_0814` — `v1.1-submission`: **`AUC=0.715 / L64=0.709`**, `+2.3/+4.3` over `v1.0`):*
+![Round 9 Panel D nat936_0814 Fixed Scale](docs/assets/round9_panel_d_nat936_0814_fixed_scale.png)
 
 *Unseen `PHerc0814` (`curL2_0814` — legible Greek letters **“Ι Ο / Υ”**, `8r6_ft` `AUC=0.848 / L64=0.848`):*
 ![Round 8B curL2_0814 Fixed Scale](docs/assets/round8b_panel_curL2_0814_fixed_scale.png)
